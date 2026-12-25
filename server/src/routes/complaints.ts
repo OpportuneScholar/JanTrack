@@ -292,7 +292,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const user = req.user!;
     const requested = typeof req.query.area === 'string' ? req.query.area.trim() : '';
-    const area = requested || user.area || '';
+    const area = (requested || user.area || '').trim();
     const quorum = (await getSettings()).verificationQuorum;
     if (!area) {
       res.json({ area: '', items: [], total: 0, activeCount: 0, verificationRequired: quorum });

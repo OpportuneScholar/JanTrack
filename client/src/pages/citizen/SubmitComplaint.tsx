@@ -373,7 +373,7 @@ export default function SubmitComplaint() {
         if (err.fields) setErrors(err.fields);
         setSubmitError(err.message);
         // The server found active complaints in this area and the citizen has not confirmed yet.
-        if (err.message.toLowerCase().includes('active complaint')) {
+        if (err.code === 'AREA_HAS_ACTIVE_COMPLAINTS') {
           await checkArea(locFields.area);
         }
       } else {
