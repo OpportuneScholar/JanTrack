@@ -1,0 +1,100 @@
+import { NextFunction, Request, Response } from 'express';
+import jwt from 'jsonwebtoken';
+import { env } from '../config/env';
+import { User } from '../models/User';
+import { ApiError } from '../utils/errors';
+import type { Role } from '../utils/constants';
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  department?: string | null;
+  /** Locality the citizen selected at registration. */
+  area: string;
+}
+
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      user?: AuthUser;
+    }
+  }
+}
+
+export const AUTH_COOKIE = 'jt_token';
+const COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function signToken(user: { _id: unknown; role: Role }): string {
+  return jwt.sign({ sub: String(user._id), role: user.role }, env.jwtSecret, {
+    expiresIn: env.jwtExpiresIn as jwt.SignOptions['expiresIn'],
+  });
+}
+
+function cookieOptions() {
+  return {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: env.cookieSecure,
+    path: '/',
+  };
+}
+
+export function setAuthCookie(res: Response, token: string): void {
+  res.cookie(AUTH_COOKIE, token, { ...cookieOptions(), maxAge: COOKIE_MAX_AGE_MS });
+}
+
+export function clearAuthCookie(res: Response): void {
+  res.clearCookie(AUTH_COOKIE, cookieOptions());
+}
+
+export async function requireAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
+  try {
+    const header = req.headers.authorization;
+    const bearer = header && header.startsWith('Bearer ') ? header.slice(7) : null;
+    const token = (req.cookies && req.cookies[AUTH_COOKIE]) || bearer;
+    if (!token) {
+      next(new ApiError(401, 'Authentication required. Please log in.'));
+      return;
+    }
+    let payload: { sub?: string };
+    try {
+      payload = jwt.verify(token, env.jwtSecret) as { sub?: string };
+    } catch {
+      next(new ApiError(401, 'Your session is invalid or has expired. Please log in again.'));
+      return;
+    }
+    const user = await User.findById(payload.sub);
+    if (!user || !user.isActive) {
+      next(new ApiError(401, 'This account is not available. Please contact an administrator.'));
+      return;
+    }
+    req.user = {
+      id: String(user._id),
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      department: user.department ? String(user.department) : null,
+      area: user.address?.area || '',
+    };
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+export function requireRole(...roles: Role[]) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    if (!req.user) {
+      next(new ApiError(401, 'Authentication required. Please log in.'));
+      return;
+    }
+    if (!roles.includes(req.user.role)) {
+      next(new ApiError(403, 'You do not have permission to perform this action.'));
+      return;
+    }
+    next();
+  };
+}

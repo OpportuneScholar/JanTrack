@@ -1,0 +1,150 @@
+import { useEffect } from 'react';
+import { Circle, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+
+export const DEFAULT_CENTER: [number, number] = [12.9716, 77.5946];
+
+export interface MapMarker {
+  id: string;
+  lat: number;
+  lng: number;
+  title: string;
+  subtitle?: string;
+  color?: string;
+  href?: string;
+}
+
+export function statusColor(status?: string): string {
+  switch (status) {
+    case 'citizen_verified':
+      return '#0f766e';
+    case 'awaiting_verification':
+      return '#7c3aed';
+    case 'reopened':
+      return '#ea580c';
+    case 'escalated':
+      return '#e11d48';
+    case 'in_progress':
+      return '#4f46e5';
+    case 'assigned':
+      return '#0284c7';
+    case 'under_review':
+      return '#d97706';
+    case 'marked_resolved':
+      return '#0d9488';
+    default:
+      return '#475569';
+  }
+}
+
+function pinIcon(color: string, label = '', size = 30) {
+  return L.divIcon({
+    className: '',
+    html: `<div class="jt-marker-pin" style="background:${color};width:${size}px;height:${size}px">${label}</div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -size / 2],
+  });
+}
+
+function ClickPicker({ onPick }: { onPick: (lat: number, lng: number) => void }) {
+  useMapEvents({
+    click(e) {
+      onPick(e.latlng.lat, e.latlng.lng);
+    },
+  });
+  return null;
+}
+
+function Recenter({ center, zoom }: { center: [number, number]; zoom?: number }) {
+  const map = useMap();
+  useEffect(() => {
+    map.setView(center, zoom ?? map.getZoom(), { animate: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [center[0], center[1], zoom]);
+  return null;
+}
+
+export default function MapView({
+  markers = [],
+  center = DEFAULT_CENTER,
+  zoom = 12,
+  height = '420px',
+  onPick,
+  picked,
+  radiusKm,
+  pickLabel,
+  recenter = false,
+  className,
+}: {
+  markers?: MapMarker[];
+  center?: [number, number];
+  zoom?: number;
+  height?: string;
+  onPick?: (lat: number, lng: number) => void;
+  picked?: { lat: number; lng: number } | null;
+  radiusKm?: number;
+  pickLabel?: string;
+  recenter?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={className} style={{ height, borderRadius: '0.75rem', overflow: 'hidden' }}>
+      <MapContainer
+        center={center}
+        zoom={zoom}
+        style={{ height: '100%', width: '100%' }}
+        scrollWheelZoom={true}
+        attributionControl={true}
+      >
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          subdomains={['a', 'b', 'c']}
+        />
+        {recenter && <Recenter center={center} zoom={zoom} />}
+        {onPick && <ClickPicker onPick={onPick} />}
+
+        {radiusKm && picked && (
+          <Circle
+            center={[picked.lat, picked.lng]}
+            radius={radiusKm * 1000}
+            pathOptions={{ color: '#0f766e', fillColor: '#14b8a6', fillOpacity: 0.08, weight: 1.5 }}
+          />
+        )}
+
+        {markers.map((m) => (
+          <Marker key={m.id} position={[m.lat, m.lng]} icon={pinIcon(m.color || statusColor(), '', 26)}>
+            <Popup>
+              <div style={{ minWidth: 180, maxWidth: 240 }}>
+                <strong>{m.title}</strong>
+                {m.subtitle && <div style={{ color: '#475569', marginTop: 2 }}>{m.subtitle}</div>}
+                {m.href && (
+                  <div style={{ marginTop: 6 }}>
+                    <a href={m.href} style={{ color: '#0f766e', fontWeight: 600 }}>
+                      Open complaint
+                    </a>
+                  </div>
+                )}
+              </div>
+            </Popup>
+          </Marker>
+        ))}
+
+        {picked && (
+          <Marker position={[picked.lat, picked.lng]} icon={pinIcon('#0f766e', pickLabel || '!', 32)}>
+            <Popup>
+              <div>
+                <strong>Selected location</strong>
+                <div style={{ color: '#475569', marginTop: 2 }}>
+                  {picked.lat.toFixed(5)}, {picked.lng.toFixed(5)}
+                </div>
+              </div>
+            </Popup>
+          </Marker>
+        )}
+      </MapContainer>
+    </div>
+  );
+}

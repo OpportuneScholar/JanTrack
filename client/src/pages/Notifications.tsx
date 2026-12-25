@@ -1,0 +1,149 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { BadgeCheck, Bell, BellRing, CheckCheck, FileWarning, ShieldAlert } from 'lucide-react';
+import { buildQuery, get, post } from '../lib/api';
+import { timeAgo } from '../lib/format';
+import type { NotificationItem } from '../lib/types';
+import { useToast } from '../lib/toast';
+import { Button, Card, EmptyState, ErrorState, PageHeader, PageLoader, Pagination } from '../components/ui';
+
+function iconFor(type: string) {
+  if (type.includes('verification') || type.includes('verified')) return BadgeCheck;
+  if (type.includes('suspicious')) return FileWarning;
+  if (type.includes('escalation')) return ShieldAlert;
+  return Bell;
+}
+
+export default function Notifications() {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [tab, setTab] = useState<'all' | 'unread'>('all');
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [markingAll, setMarkingAll] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const d = await get(`/notifications${buildQuery({ unreadOnly: tab === 'unread', page, limit: 12 })}`);
+      setData(d);
+    } catch (err: any) {
+      setError(err?.message || 'Could not load notifications.');
+    } finally {
+      setLoading(false);
+    }
+  }, [tab, page]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const openNotification = async (n: NotificationItem) => {
+    if (!n.read) {
+      try {
+        await post(`/notifications/${n.id}/read`);
+      } catch {
+        // The notification still opens even if marking it read failed.
+      }
+    }
+    if (n.link) navigate(n.link);
+    else load();
+  };
+
+  const markAll = async () => {
+    setMarkingAll(true);
+    try {
+      await post('/notifications/read-all');
+      toast.success('All notifications marked as read.');
+      await load();
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not mark notifications as read.');
+    } finally {
+      setMarkingAll(false);
+    }
+  };
+
+  const items: NotificationItem[] = data?.items || [];
+
+  return (
+    <div className="mx-auto max-w-4xl">
+      <PageHeader
+        eyebrow="Notifications"
+        title="Your notifications"
+        description="Updates about complaints, assignments, verification requests, escalations and review flags."
+        actions={
+          <Button variant="secondary" onClick={markAll} loading={markingAll} disabled={!data?.unreadCount}>
+            <CheckCheck className="h-4 w-4" /> Mark all as read
+          </Button>
+        }
+      />
+
+      <div className="mb-4 flex items-center gap-2">
+        <button
+          onClick={() => { setTab('all'); setPage(1); }}
+          className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tab === 'all' ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'}`}
+        >
+          All
+        </button>
+        <button
+          onClick={() => { setTab('unread'); setPage(1); }}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium ${tab === 'unread' ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'}`}
+        >
+          Unread {data && <span className={`rounded-full px-1.5 text-xs ${tab === 'unread' ? 'bg-white/20' : 'bg-slate-100'}`}>{data.unreadCount}</span>}
+        </button>
+      </div>
+
+      {loading ? (
+        <PageLoader label="Loading notifications…" />
+      ) : error ? (
+        <ErrorState message={error} onRetry={load} />
+      ) : items.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={tab === 'unread' ? CheckCheck : BellRing}
+            title={tab === 'unread' ? 'You are all caught up' : 'No notifications yet'}
+            description={
+              tab === 'unread'
+                ? 'You have read every notification.'
+                : 'You will get notifications when a complaint is submitted, assigned, updated, submitted for verification or reopened.'
+            }
+          />
+        </Card>
+      ) : (
+        <>
+          <Card className="overflow-hidden">
+            <ul className="divide-y divide-slate-100">
+              {items.map((n) => {
+                const Icon = iconFor(n.type);
+                return (
+                  <li key={n.id}>
+                    <button
+                      onClick={() => openNotification(n)}
+                      className={`flex w-full items-start gap-3 px-5 py-4 text-left transition hover:bg-slate-50 ${n.read ? '' : 'bg-brand-50/40'}`}
+                    >
+                      <span className={`mt-0.5 rounded-lg p-2 ${n.read ? 'bg-slate-100 text-slate-500' : 'bg-brand-100 text-brand-700'}`}>
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className={`text-sm ${n.read ? 'font-medium text-navy-900' : 'font-semibold text-navy-900'}`}>{n.title}</span>
+                          {!n.read && <span className="h-2 w-2 rounded-full bg-brand-600" aria-label="Unread" />}
+                        </span>
+                        <span className="mt-0.5 block text-sm text-slate-600">{n.message}</span>
+                        <span className="mt-1 block text-xs text-slate-400">{timeAgo(n.createdAt)}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <Pagination page={data.page} pages={data.pages} total={data.total} onChange={setPage} />
+          </Card>
+        </>
+      )}
+    </div>
+  );
+}

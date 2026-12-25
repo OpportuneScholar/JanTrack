@@ -1,0 +1,144 @@
+import fs from 'fs';
+import path from 'path';
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import rateLimit from 'express-rate-limit';
+import mongoose from 'mongoose';
+import { env, geminiEnabled } from './config/env';
+import { errorHandler, notFoundHandler } from './middleware/error';
+import { storageMode } from './services/storage';
+import authRoutes from './routes/auth';
+import aiRoutes from './routes/ai';
+import locationRoutes from './routes/location';
+import metaRoutes from './routes/meta';
+import publicRoutes from './routes/public';
+import complaintRoutes from './routes/complaints';
+import officerRoutes from './routes/officer';
+import adminRoutes from './routes/admin';
+import notificationRoutes from './routes/notifications';
+
+function buildRateLimiter(options: { windowMs: number; limit: number; message: string }) {
+  if (env.isTest) {
+    return (_req: express.Request, _res: express.Response, next: express.NextFunction) => next();
+  }
+  return rateLimit({
+    windowMs: options.windowMs,
+    limit: options.limit,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: { message: options.message, code: 'RATE_LIMITED' } },
+  });
+}
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  if (env.trustProxy) app.set('trust proxy', env.trustProxy);
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
+
+  const allowedOrigins = env.clientUrl
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!env.isProd) {
+    allowedOrigins.push(
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+      'http://localhost:4173',
+      'http://127.0.0.1:4173'
+    );
+  }
+
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin) return callback(null, true);
+        if (allowedOrigins.includes(origin)) return callback(null, true);
+        return callback(null, false);
+      },
+      credentials: true,
+    })
+  );
+
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+  app.use(cookieParser());
+
+  const apiLimiter = buildRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    limit: 1200,
+    message: 'Too many requests. Please wait a few minutes and try again.',
+  });
+  const authLimiter = buildRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    limit: 40,
+    message: 'Too many login or registration attempts. Please wait 15 minutes and try again.',
+  });
+  const aiLimiter = buildRateLimiter({
+    windowMs: 10 * 60 * 1000,
+    limit: 25,
+    message: 'AI analysis limit reached. Please wait a few minutes and try again.',
+  });
+  const locationLimiter = buildRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    limit: 150,
+    message: 'Too many location lookups. Please wait a few minutes and try again.',
+  });
+
+  app.use('/api', apiLimiter);
+
+  // Uploaded images (local demo storage). Cloudinary URLs are absolute and do not pass through here.
+  fs.mkdirSync(env.uploadDir, { recursive: true });
+  app.use(
+    '/uploads',
+    express.static(env.uploadDir, {
+      fallthrough: true,
+      maxAge: '7d',
+      setHeaders: (res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+      },
+    })
+  );
+
+  app.get('/api/health', (_req, res) => {
+    res.json({
+      status: 'ok',
+      service: 'JanTrack API',
+      time: new Date().toISOString(),
+      database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+      storage: storageMode(),
+      ai: geminiEnabled ? 'gemini' : 'keyword-fallback',
+    });
+  });
+
+  app.use('/api/auth', authLimiter, authRoutes);
+  app.use('/api/ai', aiLimiter, aiRoutes);
+  app.use('/api/location', locationLimiter, locationRoutes);
+  app.use('/api/meta', metaRoutes);
+  app.use('/api/public', publicRoutes);
+  app.use('/api/complaints', complaintRoutes);
+  app.use('/api/officer', officerRoutes);
+  app.use('/api/admin', adminRoutes);
+  app.use('/api/notifications', notificationRoutes);
+
+  // Optional single-service deployment: serve the built frontend from this server.
+  if (env.serveClient && fs.existsSync(path.join(env.clientDist, 'index.html'))) {
+    app.use(express.static(env.clientDist));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) return next();
+      res.sendFile(path.join(env.clientDist, 'index.html'));
+    });
+  }
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+  return app;
+}
