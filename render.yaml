@@ -9,11 +9,13 @@ services:
     runtime: node
     plan: free
     healthCheckPath: /api/health
-    buildCommand: npm install --prefix server && npm install --prefix client && npm run build --prefix client && npm run build --prefix server
+    buildCommand: npm install --include=dev --prefix server && npm install --include=dev --prefix client && npm run build --prefix client && npm run build --prefix server
     startCommand: npm run start --prefix server
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: "22"
       - key: HOST
         value: 0.0.0.0
       - key: PORT
