@@ -4,35 +4,15 @@ import { Menu, X } from 'lucide-react';
 import { useAuth, homeForRole } from '../lib/auth';
 import { Button } from './ui';
 
-export function LogoMark({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M12 2.5c-3.4 0-6.2 2.8-6.2 6.2 0 4.4 6.2 11.3 6.2 11.3s6.2-6.9 6.2-11.3c0-3.4-2.8-6.2-6.2-6.2z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M9.3 8.9l1.9 1.9 3.6-3.6"
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 export function Logo({ light = false }: { light?: boolean }) {
   return (
     <Link to="/" className="flex items-center">
       {light ? (
         <span className="flex items-center rounded-lg bg-white/95 px-2 py-1">
-          <img src="/logo.png" alt="JanTrack" className="h-7 w-auto" />
+          <img src="/logo.png" alt="JanTrack" className="h-9 w-auto" />
         </span>
       ) : (
-        <img src="/logo.png" alt="JanTrack" className="h-9 w-auto" />
+        <img src="/logo.png" alt="JanTrack" className="h-12 w-auto" />
       )}
     </Link>
   );
