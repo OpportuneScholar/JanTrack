@@ -21,7 +21,7 @@ It also adds a transparent accountability layer: repairs that look unusual (very
 | Lifecycle | `submitted → under_review → assigned → in_progress → marked_resolved → awaiting_verification → citizen_verified`, plus `reopened` and `escalated`. Invalid transitions are rejected with HTTP 409. Officers and admins cannot set `citizen_verified`. |
 | Citizen verification | Only the citizen who filed the complaint, registered in the same area, can verify the repair (quorum defaults to 1 and is editable by admin, 1-10). One vote per citizen per round. A rejection reopens the complaint and starts a new round; the rejecter can vote again in the new round. Before a new complaint is registered in an area that already has an active complaint, the citizen is asked to confirm it is a different issue. Citizens can open **My Area** to see every complaint in their area with its full trace. |
 | Suspicious closure review | Fast closure, missing after photo, missing/short note, repeated reopenings and repeat officer flags create a review flag (one per complaint per round). Admin records `under_review`, `dismissed` or `confirmed` with a note. |
-| Escalations | The complainant can request escalation; admin accepts (→ `reopened`) or rejects (→ previous status). |
+| Escalations | The complainant can request escalation; an administrator accepts or rejects it, and the complaint is reopened for action either way. |
 | Notifications | In-app notifications for status changes, verification requests, rejections, escalation updates, review flags, SLA alerts; unread count polling in the header |
 | Analytics | Admin analytics (status, priority, category, department, officer performance, monthly trend, verification votes) and officer department performance, built with Recharts |
 | Admin management | Users (create, edit, role/department, activate/deactivate, reset password), departments, categories and keywords, SLA hours, suspicious flags, escalations, platform settings, audit log |
@@ -131,7 +131,7 @@ The seed data tells one connected story. Locations are real Bengaluru neighbourh
 3. **Officer works the complaint** — log in as the matching officer (for the new complaint in step 2: `sewerage.officer@jantrack.demo`; for road complaints: `roads.officer@jantrack.demo`). Accept → Assigned, post a progress update → In Progress, mark work complete with a note and an after photo → Marked Resolved, then submit for citizen verification → Awaiting Citizen Verification.
 4. **Citizens verify** — log in as `citizen@jantrack.demo` and open **Verification** in the sidebar. The main demo complaint *"Large pothole on 100 Feet Road near school gate"* is waiting for the complainant's verification. Vote **Verify** and it becomes **Citizen Verified** (one verification is enough). Try voting twice as the same citizen: the second vote is rejected ("already given your verification"). Try **Reject** with a reason: the complaint reopens and starts round 2. Then log in as `lucknow@jantrack.demo` (area Gomti Nagar (demo)): **My Area** lists all complaints in that area with their trace, and submitting a new complaint there while an active one exists shows a pop-up asking whether it is the same issue.
 5. **Accountability review** — log in as `admin@jantrack.demo`. The dashboard shows pending review flags. Open **Suspicious closures**: two seeded closures are waiting (one high risk, one medium risk). Open a flag, read the indicators (for example "Closed unusually quickly", "No after-repair photograph"), choose a decision and write a note. The page repeats that flags are indicators, not proof of misconduct.
-6. **Escalation** — the admin **Escalations** page has one pending citizen escalation. Accept it to reopen the complaint for the department (or reject it to return to the previous status).
+6. **Escalation** — the admin **Escalations** page has one pending citizen escalation. Accept or reject it; the complaint is reopened for action either way.
 7. **Analytics and audit** — open **Analytics** for status, priority, category, department and officer performance charts; **Settings** shows whether Gemini/Cloudinary are configured and the audit log of admin actions.
 8. **Public transparency** — sign out and open **Explore** (`/explore`). Complaints are visible with masked officer names and masked verifier names; complainant identity is never shown. Demo records carry a "Demo" badge.
 
@@ -144,7 +144,7 @@ submitted → under_review → assigned → in_progress → marked_resolved → 
                  │              │            │               │                    │
                  └──────────────┴────────────┴───────────────┴────────────────────┤
                                     (any active status) can be escalated → escalated
-escalated → reopened (admin accepts)  |  escalated → previous status (admin rejects)
+escalated → reopened (admin accepts or rejects)
 awaiting_verification → reopened (citizen rejects the repair)
 marked_resolved → in_progress (officer resumes)     reopened → in_progress (officer resumes)
 citizen_verified → (final; no transitions)
@@ -274,7 +274,7 @@ Current status (verified during the build):
 | `lifecycle.test.ts` | Full path through all states with the complainant verifying, invalid transitions blocked, duplicate vote blocked, quorum counted once, verification queue behaviour |
 | `verification.test.ts` | Rejection requires reason, rejection reopens and bumps round, re-verification in new round, duplicate vote 409, quorum completion, history/round preservation |
 | `area.test.ts` | Area normalisation and same-area checks, area view lists only same-area complaints with masked identities, duplicate-area 409 unless acknowledged, complainant-only verification, non-owner and out-of-area 403 |
-| `escalation.test.ts` | Owner-only escalation, validation, pending conflict, admin accept → `reopened`, reject → previous status, double decision blocked |
+| `escalation.test.ts` | Owner-only escalation, validation, pending conflict, admin accept or reject → `reopened`, double decision blocked |
 | `ai.test.ts` | Keyword fallback classification (pothole, open manhole → high, garbage, streetlight), honest `source: 'fallback'`, validation and auth |
 | `admin.test.ts` | Suspicious closure flag creation and review, settings validation, category create/duplicate/deactivate, department SLA update, officer creation/deactivation, analytics/audit/public stats, notifications |
 

@@ -66,7 +66,7 @@ describe('Escalations', () => {
     expect(detail.body.complaint.status).toBe('reopened');
   });
 
-  it('rejecting an escalation returns the complaint to its previous status', async () => {
+  it('rejecting an escalation reopens the complaint', async () => {
     const owner = await freshCitizen('Escalation Reject Owner', 'esc-reject-owner');
     const admin = await loginAs(ADMIN.email, ADMIN.password);
     const complaint = await createComplaint(owner.agent, { title: 'Pothole escalation that will be rejected' });
@@ -82,9 +82,9 @@ describe('Escalations', () => {
 
     const reject = await admin.patch(`/api/admin/escalations/${item.id}`).send({ decision: 'rejected', note: 'The complaint is within its SLA window. The department is on schedule.' });
     expect(reject.status).toBe(200);
-    expect(reject.body.complaintStatus).toBe('under_review');
+    expect(reject.body.complaintStatus).toBe('reopened');
 
     const detail = await owner.agent.get(`/api/complaints/${complaint.id}`);
-    expect(detail.body.complaint.status).toBe('under_review');
+    expect(detail.body.complaint.status).toBe('reopened');
   });
 });

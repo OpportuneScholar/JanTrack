@@ -400,7 +400,7 @@ export default function ComplaintDetail() {
       {complaint.status === 'escalated' && (
         <Alert tone="error" className="mt-4" title="Escalated to administrator">
           The complainant requested escalation. An administrator must accept it (the complaint is reopened for action)
-          or reject it (the complaint returns to its previous status).
+          or reject it (the complaint is reopened for further action).
         </Alert>
       )}
       {complaint.status === 'citizen_verified' && (

@@ -86,9 +86,8 @@ export default function HowItWorks() {
           <Card className="p-4">
             <p className="text-sm font-semibold text-rose-700">Escalated</p>
             <p className="mt-1 text-sm leading-relaxed text-slate-600">
-              The complainant can request escalation with a reason. An administrator reviews it and either accepts the
-              escalation (the complaint is reopened for action) or rejects it (the complaint returns to its previous
-              status). The decision and note are recorded.
+              The complainant can request escalation with a reason. An administrator reviews it and either accepts or
+              rejects it; the complaint is reopened for action either way. The decision and note are recorded.
             </p>
           </Card>
         </div>

@@ -42,7 +42,7 @@ function EscalationCard({ item, onDone }: { item: any; onDone: () => void }) {
       toast.success(
         decision === 'accepted'
           ? 'Escalation accepted. The complaint was reopened for the department.'
-          : 'Escalation rejected. The complaint returned to its previous status.'
+          : 'Escalation rejected. The complaint has been reopened for further action.'
       );
       void data;
       onDone();
@@ -98,7 +98,7 @@ function EscalationCard({ item, onDone }: { item: any; onDone: () => void }) {
               Accept escalation &amp; reopen complaint
             </Button>
             <Button variant="secondary" onClick={() => decide('rejected')} loading={busy === 'rejected'} disabled={busy !== null}>
-              Reject escalation (return to previous status)
+              Reject escalation (reopen the complaint)
             </Button>
           </div>
           <p className="text-xs leading-relaxed text-slate-500">

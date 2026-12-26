@@ -950,15 +950,11 @@ router.patch(
           note: `Administrator accepted the escalation and returned the complaint to the department for action. ${input.note}`,
         });
       } else {
-        const target = escalation.previousStatus;
-        if (!TRANSITIONS.escalated.includes(target)) {
-          throw new ApiError(409, `Cannot return the complaint to its previous status "${target}". Please change the complaint status manually.`, 'INVALID_TRANSITION');
-        }
         await applyTransition(complaint, {
-          to: target,
+          to: 'reopened',
           action: 'escalation_rejected',
           actor,
-          note: `Administrator rejected the escalation and returned the complaint to "${STATUS_LABELS[target]}". ${input.note}`,
+          note: `Administrator rejected the escalation and reopened the complaint for further action. ${input.note}`,
         });
       }
       newStatus = complaint.status;
@@ -977,7 +973,7 @@ router.patch(
       message:
         input.decision === 'accepted'
           ? `Your escalation for "${complaint.title}" was accepted. The complaint was sent back to the department. Note: ${input.note}`
-          : `Your escalation for "${complaint.title}" was rejected. Note: ${input.note}`,
+          : `Your escalation for "${complaint.title}" was rejected. The complaint has been reopened for further action. Note: ${input.note}`,
       complaint: complaint._id,
       link,
     });
@@ -986,6 +982,14 @@ router.patch(
         type: 'escalation_accepted',
         title: `Escalation accepted: ${complaint.complaintId}`,
         message: `An administrator accepted the escalation for "${complaint.title}". The complaint is reopened for action.`,
+        complaint: complaint._id,
+        link,
+      });
+    } else {
+      await notifyDepartmentOfficers(complaint.department, {
+        type: 'escalation_rejected',
+        title: `Escalation rejected: ${complaint.complaintId}`,
+        message: `An administrator rejected the escalation for "${complaint.title}". The complaint is reopened for further action.`,
         complaint: complaint._id,
         link,
       });
