@@ -118,7 +118,7 @@ export default function Landing() {
                 <CheckCircle2 className="h-4 w-4 text-brand-600" /> Before / after evidence photos
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-brand-600" /> 4-citizen verification
+                <CheckCircle2 className="h-4 w-4 text-brand-600" /> Complainant-verified repairs
               </span>
             </div>
           </div>
@@ -141,7 +141,7 @@ export default function Landing() {
                     alt="Repair evidence from a JanTrack complaint"
                     className="h-full w-full object-cover"
                   />
-                  <span className="absolute left-3 top-3 rounded-full bg-navy-950/75 px-2.5 py-1 text-[11px] font-medium text-white">
+                  <span className="absolute left-3 top-3 rounded-full bg-navy-950/75 px-2.5 py-1 text-xs font-medium text-white">
                     After-repair evidence
                   </span>
                 </div>
@@ -200,7 +200,7 @@ export default function Landing() {
             ].map((s) => (
               <div key={s.label} className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3.5">
                 <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-slate-500">
-                  <s.icon className="h-3.5 w-3.5 text-brand-700" /> {s.label}
+                  <s.icon className="h-4 w-4 text-brand-700" /> {s.label}
                 </div>
                 <p className="mt-1 text-2xl font-bold text-navy-900">{stats ? s.value ?? 0 : '—'}</p>
               </div>
@@ -238,7 +238,7 @@ export default function Landing() {
             ].map((p) => (
               <Card key={p.title} className="p-4">
                 <span className="inline-flex rounded-lg bg-rose-50 p-2 text-rose-700">
-                  <p.icon className="h-4 w-4" />
+                  <p.icon className="h-5 w-5" />
                 </span>
                 <h3 className="mt-3 text-sm font-semibold text-navy-900">{p.title}</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{p.text}</p>
@@ -276,7 +276,9 @@ export default function Landing() {
                   <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{s.text}</p>
                 </Card>
                 {i < 3 && (
-                  <ArrowRight className="absolute -right-3.5 top-1/2 z-10 hidden h-5 w-5 -translate-y-1/2 text-slate-300 lg:block" />
+                  <span className="pointer-events-none absolute inset-y-0 -right-3.5 z-10 hidden items-center lg:flex">
+                    <ArrowRight className="h-5 w-5 text-slate-400" aria-hidden="true" />
+                  </span>
                 )}
               </div>
             ))}
@@ -301,7 +303,7 @@ export default function Landing() {
           {FEATURES.map((f) => (
             <Card key={f.title} className="p-5">
               <span className="inline-flex rounded-lg bg-brand-50 p-2 text-brand-700">
-                <f.icon className="h-4 w-4" />
+                <f.icon className="h-5 w-5" />
               </span>
               <h3 className="mt-3 text-sm font-semibold text-navy-900">{f.title}</h3>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{f.text}</p>
@@ -313,7 +315,7 @@ export default function Landing() {
       {/* Tracking demonstration */}
       <section className="border-y border-slate-200 bg-slate-50">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-          <div className="grid gap-10 lg:grid-cols-2">
+          <div className="grid gap-10 lg:grid-cols-2 lg:items-start">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">Complaint tracking</p>
               <h2 className="mt-2 text-2xl font-bold tracking-tight text-navy-900 sm:text-3xl">
@@ -342,9 +344,9 @@ export default function Landing() {
                 </Card>
               )}
             </div>
-            <Card className="p-5">
+                        <Card className="p-5">
               <h3 className="text-sm font-semibold text-navy-900">Status lifecycle</h3>
-              <ol className="mt-4 space-y-0">
+              <ol className="mt-4 space-y-4">
                 {[
                   ['Submitted', 'Citizen submits with photo and location.'],
                   ['Under Review', 'Auto-routed to the department and assigned to an officer for acceptance.'],
@@ -354,21 +356,18 @@ export default function Landing() {
                   ['Awaiting Citizen Verification', 'Eligible citizens are notified and review the evidence.'],
                   ['Citizen Verified', 'The complainant verifies the repair. Complaint closed.'],
                 ].map(([title, text], i, arr) => (
-                  <li key={title} className="flex gap-3">
-                    <div className="flex flex-col items-center">
-                      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${i === arr.length - 1 ? 'bg-brand-600 text-white' : 'bg-brand-50 text-brand-800 ring-1 ring-brand-200'}`}>
-                        {i + 1}
-                      </span>
-                      {i < arr.length - 1 && <span className="my-0.5 h-full w-px flex-1 bg-slate-200" />}
-                    </div>
-                    <div className="pb-4">
+                  <li key={title} className="flex items-start gap-3">
+                    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${i === arr.length - 1 ? 'bg-brand-600 text-white' : 'bg-brand-50 text-brand-800 ring-1 ring-brand-200'}`}>
+                      {i + 1}
+                    </span>
+                    <div className="min-w-0">
                       <p className="text-sm font-semibold text-navy-900">{title}</p>
-                      <p className="text-xs leading-relaxed text-slate-600">{text}</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-slate-600">{text}</p>
                     </div>
                   </li>
                 ))}
               </ol>
-              <div className="mt-1 flex flex-wrap gap-2">
+              <div className="mt-4 flex flex-wrap gap-2">
                 <Badge className="bg-orange-50 text-orange-800 ring-orange-200">Reopened: a citizen rejected the repair</Badge>
                 <Badge className="bg-rose-50 text-rose-800 ring-rose-200">Escalated: administrator review</Badge>
               </div>
@@ -438,9 +437,9 @@ export default function Landing() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               {[
-                { n: '4', t: 'citizens needed', d: 'Distinct citizen accounts must verify the repair. One vote per citizen per round.' },
-                { n: '1', t: 'rejection reopens', d: 'Any citizen rejection reopens the complaint. The department must act again.' },
-                                  { n: `${featuredDetail?.verifiedCount ?? 0}/${quorum}`, t: 'verification recorded', d: 'The complainant verifies the repair. One verification closes it.' },
+                { n: '1', t: 'complainant verifies', d: 'Only the citizen who filed the complaint can verify or reject the repair. One verification closes it.' },
+                { n: '1', t: 'rejection reopens', d: 'A rejection reopens the complaint. The department must act again.' },
+                { n: `${featuredDetail?.verifiedCount ?? 0}/${quorum}`, t: 'verification recorded', d: 'Live count from the example complaint.' },
                 { n: '0', t: 'skipped steps', d: 'Officers and administrators cannot mark a complaint Citizen Verified.' },
               ].map((s) => (
                 <div key={s.t} className="rounded-xl border border-white/10 bg-white/5 p-4">

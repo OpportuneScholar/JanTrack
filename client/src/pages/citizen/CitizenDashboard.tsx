@@ -62,13 +62,13 @@ export default function CitizenDashboard() {
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="mb-6">
         <div>
           <p className="text-sm text-slate-500">{greeting()},</p>
           <h1 className="text-2xl font-bold tracking-tight text-navy-900 sm:text-[28px]">{user?.name}</h1>
           <p className="mt-1 text-sm text-slate-600">Track your complaints and help verify repairs in your city.</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="mt-4 flex flex-wrap gap-2">
           <Link to="/app/citizen/submit">
             <Button size="lg">
               <PlusCircle className="h-4 w-4" /> Report a problem
@@ -104,6 +104,7 @@ export default function CitizenDashboard() {
         <div className="space-y-6">
           <Card>
             <CardHeader
+              titleAs="h2"
               title="Your recent complaints"
               description="Latest complaints you reported"
               actions={
@@ -164,11 +165,15 @@ export default function CitizenDashboard() {
         <div className="space-y-6">
           <Card>
             <CardHeader
+              titleAs="h2"
               title="Repairs to verify"
               description="Repairs on complaints you filed in your area"
               actions={
-                <Link to="/app/citizen/verification" className="text-sm font-medium text-brand-700 hover:underline">
-                  All
+                <Link
+                  to="/app/citizen/verification"
+                  className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline"
+                >
+                  View all <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               }
             />
@@ -183,25 +188,25 @@ export default function CitizenDashboard() {
                 {queue.slice(0, 3).map((c) => {
                   const after = c.images?.find((i) => i.kind === 'after');
                   return (
-                    <li key={c.id} className="px-5 py-3.5">
+                    <li key={c.id} className="px-5 py-4">
                       <div className="flex items-start gap-3">
                         {after ? (
-                          <img src={after.url} alt="After repair evidence" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
+                          <img src={after.url} alt="After repair evidence" className="h-16 w-16 shrink-0 rounded-lg object-cover" />
                         ) : (
-                          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700" title="No after photo">
-                            <ShieldCheck className="h-5 w-5" />
+                          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700" title="No after photo">
+                            <ShieldCheck className="h-6 w-6" />
                           </span>
                         )}
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-1 space-y-1.5">
                           <p className="truncate text-sm font-semibold text-navy-900">{c.title}</p>
                           <p className="text-xs text-slate-500">
                             {c.complaintId} · {c.verifiedCount}/{c.verificationRequired} verified
                           </p>
                           <Link
                             to={`/app/complaints/${c.id}`}
-                            className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/40"
                           >
-                            Review &amp; verify <ArrowRight className="h-3 w-3" />
+                            Review &amp; verify <ArrowRight className="h-3.5 w-3.5" />
                           </Link>
                         </div>
                       </div>
@@ -223,7 +228,7 @@ export default function CitizenDashboard() {
           )}
 
           <Card className="p-5">
-            <h3 className="text-sm font-semibold text-navy-900">How verification works</h3>
+            <h2 className="text-sm font-semibold text-navy-900">How verification works</h2>
             <ol className="mt-3 space-y-2 text-sm text-slate-600">
               <li>1. An officer adds repair evidence and submits it for verification.</li>
               <li>2. Only the citizen who filed the complaint can verify or reject the repair.</li>

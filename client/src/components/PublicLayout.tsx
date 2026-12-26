@@ -12,7 +12,7 @@ export function Logo({ light = false }: { light?: boolean }) {
       </span>
       <span className="leading-tight">
         <span className={`block text-lg font-bold tracking-tight ${light ? 'text-white' : 'text-navy-900'}`}>JanTrack</span>
-        <span className={`block text-[10px] font-semibold uppercase tracking-[0.16em] ${light ? 'text-brand-200' : 'text-brand-700'}`}>
+        <span className={`block text-xs font-semibold uppercase tracking-[0.14em] ${light ? 'text-brand-200' : 'text-brand-700'}`}>
           Report. Track. Verify.
         </span>
       </span>
@@ -43,8 +43,10 @@ export default function PublicLayout() {
                 to={l.to}
                 end={l.end}
                 className={({ isActive }) =>
-                  `rounded-lg px-3 py-2 text-sm font-medium transition ${
-                    isActive ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-100 hover:text-navy-900'
+                  `rounded-lg px-3 py-2 text-sm transition ${
+                    isActive
+                      ? 'bg-brand-50 font-semibold text-brand-800 ring-1 ring-brand-200'
+                      : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-navy-900'
                   }`
                 }
               >
@@ -55,7 +57,7 @@ export default function PublicLayout() {
           <div className="hidden items-center gap-2 md:flex">
             {user ? (
               <Link to={homeForRole(user.role)}>
-                <Button variant="primary" size="md">
+                <Button variant="brandOutline" size="md">
                   Open Dashboard
                 </Button>
               </Link>
@@ -89,7 +91,7 @@ export default function PublicLayout() {
                   end={l.end}
                   onClick={() => setOpen(false)}
                   className={({ isActive }) =>
-                    `rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-brand-50 text-brand-800' : 'text-slate-700 hover:bg-slate-100'}`
+                    `rounded-lg px-3 py-2 text-sm ${isActive ? 'bg-brand-50 font-semibold text-brand-800 ring-1 ring-brand-200' : 'font-medium text-slate-700 hover:bg-slate-100'}`
                   }
                 >
                   {l.label}

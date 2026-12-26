@@ -87,13 +87,16 @@ export function CardHeader({
   actions,
   icon: Icon,
   className,
+  titleAs = 'h3',
 }: {
   title: string;
   description?: string;
   actions?: ReactNode;
   icon?: LucideIcon;
   className?: string;
+  titleAs?: 'h2' | 'h3';
 }) {
+  const TitleTag = titleAs;
   return (
     <div className={clsx('flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4', className)}>
       <div className="flex items-start gap-3">
@@ -103,7 +106,7 @@ export function CardHeader({
           </span>
         )}
         <div>
-          <h3 className="text-base font-semibold text-navy-900">{title}</h3>
+          <TitleTag className="text-base font-semibold text-navy-900">{title}</TitleTag>
           {description && <p className="mt-0.5 text-sm text-slate-600">{description}</p>}
         </div>
       </div>
