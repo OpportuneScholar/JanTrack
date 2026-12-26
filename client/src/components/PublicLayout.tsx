@@ -9,10 +9,10 @@ export function Logo({ light = false }: { light?: boolean }) {
     <Link to="/" className="flex items-center">
       {light ? (
         <span className="flex items-center rounded-lg bg-white/95 px-2 py-1">
-          <img src="/logo.png" alt="JanTrack" className="h-9 w-auto" />
+          <img src="/logo.png" alt="JanTrack" className="h-8 w-auto sm:h-10 md:h-12" />
         </span>
       ) : (
-        <img src="/logo.png" alt="JanTrack" className="h-12 w-auto" />
+        <img src="/logo.png" alt="JanTrack" className="h-12 w-auto sm:h-14 md:h-16 lg:h-20" />
       )}
     </Link>
   );
@@ -32,7 +32,7 @@ export default function PublicLayout() {
   return (
     <div className="flex min-h-screen flex-col bg-white">
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 md:h-20 lg:h-24">
           <Logo />
           <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
             {NAV_LINKS.map((l) => (
