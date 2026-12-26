@@ -26,16 +26,14 @@ export function LogoMark({ className }: { className?: string }) {
 
 export function Logo({ light = false }: { light?: boolean }) {
   return (
-    <Link to="/" className="flex items-center gap-2.5">
-      <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${light ? 'bg-white/10 text-white' : 'bg-brand-600 text-white'}`}>
-        <LogoMark className="h-6 w-6" />
-      </span>
-      <span className="leading-tight">
-        <span className={`block text-lg font-bold tracking-tight ${light ? 'text-white' : 'text-navy-900'}`}>JanTrack</span>
-        <span className={`block text-xs font-semibold uppercase tracking-[0.14em] ${light ? 'text-brand-200' : 'text-brand-700'}`}>
-          Report. Track. Verify.
+    <Link to="/" className="flex items-center">
+      {light ? (
+        <span className="flex items-center rounded-lg bg-white/95 px-2 py-1">
+          <img src="/logo.png" alt="JanTrack" className="h-7 w-auto" />
         </span>
-      </span>
+      ) : (
+        <img src="/logo.png" alt="JanTrack" className="h-9 w-auto" />
+      )}
     </Link>
   );
 }
