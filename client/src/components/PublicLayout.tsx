@@ -1,14 +1,34 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
-import { Landmark, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { useAuth, homeForRole } from '../lib/auth';
 import { Button } from './ui';
+
+export function LogoMark({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 2.5c-3.4 0-6.2 2.8-6.2 6.2 0 4.4 6.2 11.3 6.2 11.3s6.2-6.9 6.2-11.3c0-3.4-2.8-6.2-6.2-6.2z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9.3 8.9l1.9 1.9 3.6-3.6"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export function Logo({ light = false }: { light?: boolean }) {
   return (
     <Link to="/" className="flex items-center gap-2.5">
       <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${light ? 'bg-white/10 text-white' : 'bg-brand-600 text-white'}`}>
-        <Landmark className="h-5 w-5" />
+        <LogoMark className="h-6 w-6" />
       </span>
       <span className="leading-tight">
         <span className={`block text-lg font-bold tracking-tight ${light ? 'text-white' : 'text-navy-900'}`}>JanTrack</span>
