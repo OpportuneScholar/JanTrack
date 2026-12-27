@@ -1,34 +1,198 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { Search, UserPlus } from 'lucide-react';
+import { Crosshair, Loader2, Search, UserPlus } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import { ApiError, get } from '../../lib/api';
 import { Alert, Button, Card, Field, Input } from '../../components/ui';
 
+interface Locality {
+  id: string;
+  name: string;
+  district?: string;
+  state?: string;
+  pincodes?: string[];
+  isActive?: boolean;
+}
+
+interface Place {
+  lat: number;
+  lng: number;
+  displayName?: string;
+  address: string;
+  area: string;
+  district: string;
+  state: string;
+  pincode: string;
+}
+
+function normalize(value: string | undefined | null): string {
+  return (value || '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/** Returns a reliable active-locality match for a reverse-geocoded place, or null. */
+function findMatchingLocality(place: Place, localities: Locality[]): Locality | null {
+  const placeArea = normalize(place.area);
+  const placeDistrict = normalize(place.district);
+  const placePin = (place.pincode || '').trim();
+
+  // 1. Exact name match.
+  if (placeArea) {
+    const exact = localities.find((l) => normalize(l.name) === placeArea);
+    if (exact) return exact;
+  }
+
+  // 2. Single locality whose pincode matches the detected pincode.
+  if (placePin) {
+    const pinMatches = localities.filter((l) => (l.pincodes || []).includes(placePin));
+    if (pinMatches.length === 1) return pinMatches[0];
+    if (pinMatches.length > 1 && placeDistrict) {
+      const districtMatch = pinMatches.find((l) => normalize(l.district) === placeDistrict);
+      if (districtMatch) return districtMatch;
+    }
+  }
+
+  // 3. District + area name match.
+  if (placeArea && placeDistrict) {
+    const combined = localities.find(
+      (l) => normalize(l.district) === placeDistrict && normalize(l.name) === placeArea
+    );
+    if (combined) return combined;
+  }
+
+  return null;
+}
+
 export default function Register() {
   const { user, register } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: '', email: '', phone: '', localityId: '', district: '', pincode: '', password: '', confirm: '' });
-  const [localities, setLocalities] = useState<any[]>([]);
+  const [form, setForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    localityId: '',
+    district: '',
+    pincode: '',
+    password: '',
+    confirm: '',
+  });
+  const [localities, setLocalities] = useState<Locality[]>([]);
   const [localityQuery, setLocalityQuery] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [localityLoading, setLocalityLoading] = useState(true);
+  const [localityError, setLocalityError] = useState('');
+  const [locating, setLocating] = useState(false);
+  const [gpsMessage, setGpsMessage] = useState('');
+  const [gpsTone, setGpsTone] = useState<'success' | 'error' | ''>('');
 
   useEffect(() => {
+    let cancelled = false;
+    setLocalityLoading(true);
+    setLocalityError('');
     get('/meta/localities')
-      .then((d) => setLocalities(d.localities || []))
-      .catch(() => setLocalities([]));
+      .then((d) => {
+        if (cancelled) return;
+        setLocalities(d.localities || []);
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        setLocalities([]);
+        setLocalityError(
+          err instanceof ApiError
+            ? err.message
+            : 'Could not load the locality list. Check your connection and try again.'
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLocalityLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const filteredLocalities = localities.filter((l) =>
-    !localityQuery.trim() || `${l.name} ${l.district} ${l.state}`.toLowerCase().includes(localityQuery.trim().toLowerCase())
-  );
+  const filteredLocalities = localities.filter((l) => {
+    const q = localityQuery.trim().toLowerCase();
+    if (!q) return true;
+    return `${l.name} ${l.district || ''} ${l.state || ''}`.toLowerCase().includes(q);
+  });
 
   if (user) return <Navigate to="/app" replace />;
 
   const update = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const useMyLocation = () => {
+    setGpsMessage('');
+    setGpsTone('');
+    if (!('geolocation' in navigator)) {
+      setGpsMessage('This browser does not support location detection. Search and select your locality manually.');
+      setGpsTone('error');
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const latitude = Number(pos.coords.latitude.toFixed(6));
+        const longitude = Number(pos.coords.longitude.toFixed(6));
+        try {
+          const data = await get<{ place: Place }>(
+            `/location/reverse?lat=${latitude}&lng=${longitude}`
+          );
+          const place = data.place;
+          const match = findMatchingLocality(place, localities);
+          if (match) {
+            setForm((f) => ({
+              ...f,
+              localityId: match.id,
+              district: place.district || match.district || f.district,
+              pincode: place.pincode || (match.pincodes && match.pincodes[0]) || f.pincode,
+            }));
+            setGpsMessage(
+              `Location detected. We matched your area to "${match.name}". Review the selection and submit. Location is not proof of residence.`
+            );
+            setGpsTone('success');
+          } else {
+            setGpsMessage(
+              'Location detected, but no matching locality was found. Please search and select your locality manually. Location is not proof of residence.'
+            );
+            setGpsTone('error');
+          }
+          // Populate district/PIN only when reliable data is available.
+          if (!match) {
+            if (place.district) {
+              setForm((f) => ({ ...f, district: f.district || place.district }));
+            }
+            if (place.pincode) {
+              setForm((f) => ({ ...f, pincode: f.pincode || place.pincode }));
+            }
+          }
+        } catch (err: any) {
+          setGpsMessage(
+            err instanceof ApiError
+              ? err.message
+              : 'Address lookup failed. Please search and select your locality manually.'
+          );
+          setGpsTone('error');
+        } finally {
+          setLocating(false);
+        }
+      },
+      (err) => {
+        setLocating(false);
+        const msg =
+          err.code === err.PERMISSION_DENIED
+            ? 'Location permission was denied. Allow location access in your browser, or search and select your locality manually.'
+            : err.code === err.TIMEOUT
+              ? 'Location detection timed out. Try again, or search and select your locality manually.'
+              : 'Your location could not be detected. Search and select your locality manually.';
+        setGpsMessage(msg);
+        setGpsTone('error');
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+    );
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -98,22 +262,58 @@ export default function Register() {
           <Field label="Phone number (optional)" htmlFor="reg-phone" error={fieldErrors.phone}>
             <Input id="reg-phone" type="tel" autoComplete="tel" placeholder="Optional contact number" value={form.phone} onChange={update('phone')} />
           </Field>
-          <Field label="Locality / ward" htmlFor="reg-locality" error={fieldErrors.localityId} hint="Choose the locality where you live. This decides which complaints you can see and verify." required>
+          <Field
+            label="Locality / ward"
+            htmlFor="reg-locality"
+            error={fieldErrors.localityId}
+            hint="Choose the locality where you live. This decides which complaints you can see and verify. Selecting a locality is not proof of residence."
+            required
+          >
             <div className="space-y-2">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <Input id="reg-locality-search" placeholder="Search locality" value={localityQuery} onChange={(e) => setLocalityQuery(e.target.value)} className="pl-9" />
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="secondary" onClick={useMyLocation} loading={locating} size="sm">
+                  {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crosshair className="h-4 w-4" />}
+                  {locating ? 'Detecting location…' : 'Use my current location'}
+                </Button>
+                <div className="relative min-w-[180px] flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Input
+                    id="reg-locality-search"
+                    placeholder="Search locality"
+                    value={localityQuery}
+                    onChange={(e) => setLocalityQuery(e.target.value)}
+                    className="pl-9"
+                  />
+                </div>
               </div>
+              {gpsMessage && (
+                <Alert tone={gpsTone === 'success' ? 'success' : 'warning'}>{gpsMessage}</Alert>
+              )}
+              {localityLoading ? (
+                <p className="text-xs text-slate-500">Loading localities…</p>
+              ) : localityError ? (
+                <Alert tone="error">{localityError}</Alert>
+              ) : localities.length === 0 ? (
+                <Alert tone="warning">
+                  No active localities are available. Contact your administrator to set up the locality list before
+                  registering.
+                </Alert>
+              ) : filteredLocalities.length === 0 ? (
+                <p className="text-xs text-slate-500">No localities match your search. Try a different term.</p>
+              ) : null}
               <select
                 id="reg-locality"
                 value={form.localityId}
                 onChange={(e) => setForm((f) => ({ ...f, localityId: e.target.value }))}
                 className="jt-input"
+                disabled={localityLoading || localities.length === 0}
               >
                 <option value="">Select your locality</option>
                 {filteredLocalities.map((l) => (
                   <option key={l.id} value={l.id}>
-                    {l.name}{l.district ? ` — ${l.district}` : ''}{l.state ? `, ${l.state}` : ''}
+                    {l.name}
+                    {l.district ? ` — ${l.district}` : ''}
+                    {l.state ? `, ${l.state}` : ''}
                   </option>
                 ))}
               </select>
@@ -133,7 +333,7 @@ export default function Register() {
           <Field label="Confirm password" htmlFor="reg-confirm" error={fieldErrors.confirm} required>
             <Input id="reg-confirm" type="password" autoComplete="new-password" value={form.confirm} onChange={update('confirm')} />
           </Field>
-          <Button type="submit" size="lg" className="w-full" loading={busy}>
+          <Button type="submit" size="lg" className="w-full" loading={busy} disabled={localities.length === 0}>
             <UserPlus className="h-4 w-4" /> Create citizen account
           </Button>
           <p className="text-center text-sm text-slate-600">

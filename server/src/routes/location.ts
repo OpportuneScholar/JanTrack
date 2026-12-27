@@ -70,7 +70,6 @@ const reverseSchema = z.object({
 
 router.get(
   '/reverse',
-  requireAuth,
   asyncHandler(async (req, res) => {
     const { lat, lng } = parseWith(reverseSchema, req.query);
     const key = `rev:${lat.toFixed(5)},${lng.toFixed(5)}`;

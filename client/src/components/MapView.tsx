@@ -57,6 +57,27 @@ function ClickPicker({ onPick }: { onPick: (lat: number, lng: number) => void })
   return null;
 }
 
+function InvalidateSize() {
+  const map = useMap();
+  useEffect(() => {
+    const invalidate = () => {
+      try {
+        map.invalidateSize();
+      } catch {
+        // Ignore if the map is not ready yet.
+      }
+    };
+    const timer = window.setTimeout(invalidate, 100);
+    const onResize = () => invalidate();
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [map]);
+  return null;
+}
+
 function Recenter({ center, zoom }: { center: [number, number]; zoom?: number }) {
   const map = useMap();
   useEffect(() => {
@@ -103,6 +124,7 @@ export default function MapView({
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           subdomains={['a', 'b', 'c']}
         />
+        <InvalidateSize />
         {recenter && <Recenter center={center} zoom={zoom} />}
         {onPick && <ClickPicker onPick={onPick} />}
 

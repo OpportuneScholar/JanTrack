@@ -20,6 +20,7 @@ export default function Login() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [demoEnabled, setDemoEnabled] = useState(false);
+  const [demoBusy, setDemoBusy] = useState<string | null>(null);
 
   useEffect(() => {
     get<{ demoAccountsEnabled?: boolean }>('/meta/status-options')
@@ -111,16 +112,27 @@ export default function Login() {
                 <button
                   key={a.email}
                   type="button"
-                  onClick={() => {
-                    setEmail(a.email);
-                    setPassword(a.password);
+                  disabled={demoBusy !== null}
+                  onClick={async () => {
                     setError('');
+                    setDemoBusy(a.email);
+                    try {
+                      const loggedIn = await login(a.email, a.password);
+                      const target = homeForRole(loggedIn.role);
+                      navigate(target, { replace: true });
+                    } catch (err: any) {
+                      setError(err instanceof ApiError ? err.message : 'Demo login failed. Please try again.');
+                      setEmail(a.email);
+                      setPassword(a.password);
+                    } finally {
+                      setDemoBusy(null);
+                    }
                   }}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-left transition hover:border-brand-300 hover:bg-brand-50/50"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-left transition hover:border-brand-300 hover:bg-brand-50/50 disabled:opacity-60"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-navy-900">{a.label}</span>
-                    <span className="text-xs font-medium text-brand-700">Use this account</span>
+                    <span className="text-xs font-medium text-brand-700">{demoBusy === a.email ? 'Signing in…' : 'One-click login'}</span>
                   </div>
                   <p className="mt-0.5 text-xs text-slate-600">{a.desc}</p>
                   <p className="mt-1 font-mono text-xs text-slate-500">
