@@ -10,6 +10,7 @@ import { logAudit } from '../services/audit';
 import { isDemoAccountBlocked } from '../middleware/demoGuard';
 import { resolveLocalityInput } from '../services/localities';
 import { getResidenceStatus, requestResidenceCheck } from '../services/residenceVerification';
+import { env } from '../config/env';
 
 const router = Router();
 
@@ -121,6 +122,65 @@ router.post(
     const token = signToken(user);
     setAuthCookie(res, token);
     await logAudit({ req, actor: { id: String(user._id), role: user.role }, action: 'auth.login', entityType: 'User', entityId: String(user._id) });
+    res.json({ user: await loadPopulatedUser(String(user._id)) });
+  })
+);
+
+router.post(
+  '/google',
+  asyncHandler(async (req, res) => {
+    const idToken = typeof req.body?.idToken === 'string' ? req.body.idToken : '';
+    if (!idToken) {
+      throw new ApiError(400, 'Google sign-in token is required.', 'MISSING_TOKEN');
+    }
+    if (!env.googleClientId) {
+      throw new ApiError(503, 'Google sign-in is not configured.', 'GOOGLE_NOT_CONFIGURED');
+    }
+    // Verify the Google ID token using Google's tokeninfo endpoint.
+    let tokenInfo: any;
+    try {
+      const resp = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+      if (!resp.ok) {
+        throw new Error('Token verification failed.');
+      }
+      tokenInfo = await resp.json();
+    } catch {
+      throw new ApiError(401, 'Invalid Google sign-in token.', 'INVALID_GOOGLE_TOKEN');
+    }
+    if (tokenInfo.aud !== env.googleClientId) {
+      throw new ApiError(401, 'Google token audience mismatch.', 'INVALID_GOOGLE_TOKEN');
+    }
+    if (tokenInfo.email_verified !== 'true' && tokenInfo.email_verified !== true) {
+      throw new ApiError(401, 'Google email is not verified.', 'INVALID_GOOGLE_TOKEN');
+    }
+    const email = String(tokenInfo.email || '').toLowerCase().trim();
+    const name = String(tokenInfo.name || tokenInfo.given_name || email.split('@')[0]);
+    if (!email) {
+      throw new ApiError(401, 'Google account has no email.', 'INVALID_GOOGLE_TOKEN');
+    }
+    // Find existing user or create a new citizen account.
+    let user = await User.findOne({ email }).select('+passwordHash');
+    if (user && !user.isActive) {
+      throw new ApiError(401, 'This account is not active.', 'ACCOUNT_INACTIVE');
+    }
+    if (!user) {
+      const randomHash = await bcrypt.hash(`google-${tokenInfo.sub}-${Date.now()}`, 10);
+      user = await User.create({
+        name,
+        email,
+        passwordHash: randomHash,
+        role: 'citizen',
+        isActive: true,
+        isDemo: false,
+        residenceStatus: 'unverified',
+        address: {},
+      });
+    }
+    user.lastLoginAt = new Date();
+    await user.save();
+    const token = signToken(user);
+    setAuthCookie(res, token);
+    await logAudit({ req, actor: { id: String(user._id), role: user.role }, action: 'auth.google_login', entityType: 'User', entityId: String(user._id) });
     res.json({ user: await loadPopulatedUser(String(user._id)) });
   })
 );

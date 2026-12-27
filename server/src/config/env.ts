@@ -50,6 +50,7 @@ export const env = {
   cookieSecure: bool(process.env.COOKIE_SECURE, isProd),
   geminiApiKey: process.env.GEMINI_API_KEY || '',
   geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  googleClientId: process.env.GOOGLE_CLIENT_ID || '',
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
     apiKey: process.env.CLOUDINARY_API_KEY || '',
