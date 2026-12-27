@@ -62,13 +62,13 @@ export default function CitizenDashboard() {
 
   return (
     <div>
-      <div className="mb-6">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm text-slate-500">{greeting()},</p>
           <h1 className="text-2xl font-bold tracking-tight text-navy-900 sm:text-[28px]">{user?.name}</h1>
           <p className="mt-1 text-sm text-slate-600">Track your complaints and help verify repairs in your city.</p>
         </div>
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link to="/app/citizen/submit">
             <Button size="lg">
               <PlusCircle className="h-4 w-4" /> Report a problem
@@ -77,11 +77,6 @@ export default function CitizenDashboard() {
           <Link to="/app/citizen/complaints">
             <Button variant="secondary" size="lg">
               My complaints
-            </Button>
-          </Link>
-          <Link to="/app/citizen/area">
-            <Button variant="secondary" size="lg">
-              My area
             </Button>
           </Link>
         </div>

@@ -68,12 +68,12 @@ export default function OfficerDashboard() {
           <>
             <Link to="/app/officer/complaints">
               <Button>
-                <ClipboardList className="h-4 w-4" /> View all complaints
+                <ClipboardList className="h-4 w-4" /> Assigned Complaints
               </Button>
             </Link>
             <Link to="/app/officer/performance">
               <Button variant="secondary">
-                <BarChart3 className="h-4 w-4" /> Performance
+                <BarChart3 className="h-4 w-4" /> Reports
               </Button>
             </Link>
           </>

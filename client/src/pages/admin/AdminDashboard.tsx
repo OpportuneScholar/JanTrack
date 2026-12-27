@@ -72,12 +72,12 @@ export default function AdminDashboard() {
           <>
             <Link to="/app/admin/complaints">
               <Button>
-                <ClipboardList className="h-4 w-4" /> All complaints
+                <ClipboardList className="h-4 w-4" /> Complaints
               </Button>
             </Link>
             <Link to="/app/admin/analytics">
               <Button variant="secondary">
-                <BarChart3 className="h-4 w-4" /> Analytics
+                <BarChart3 className="h-4 w-4" /> Reports
               </Button>
             </Link>
           </>

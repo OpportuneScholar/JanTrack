@@ -91,7 +91,7 @@ export default function Explore() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="max-w-3xl">
-        <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">Public complaint explorer</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">Explore Complaints</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-navy-900">Public complaints and repairs</h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-600">
           Browse complaints reported through JanTrack, see the responsible department, the evidence and the citizen
