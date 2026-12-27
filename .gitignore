@@ -1,12 +1,19 @@
 node_modules/
 dist/
 .env
-.env.local
-server/.env
-client/.env
+.env.*
+!.env.example
 server/uploads/*
 !server/uploads/demo/
 *.log
 coverage/
 .DS_Store
 server/.data/
+
+# Private reports and local planning notes (kept locally, not committed)
+/JANTRACK_AUDIT_REPORT.md
+/JANTRACK_V2_IMPLEMENTATION_PLAN.md
+/internal/
+/notes/
+*.tmp
+/.freebuff/
