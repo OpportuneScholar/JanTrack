@@ -35,9 +35,9 @@ services:
       - key: JWT_EXPIRES_IN
         value: 7d
       - key: DEMO_MODE
-        value: "false"
+        value: "true"
       - key: ALLOW_DEMO_SEED
-        value: "false"
+        value: "true"
       - key: BOOTSTRAP_ADMIN_EMAIL
         sync: false
       - key: BOOTSTRAP_ADMIN_PASSWORD
