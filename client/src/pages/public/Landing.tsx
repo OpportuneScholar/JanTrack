@@ -82,18 +82,18 @@ export default function Landing() {
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:px-8 lg:py-20">
           <div>
             <Badge className="bg-white text-brand-800 ring-brand-200" icon={ShieldCheck}>
-              AI-powered civic complaint &amp; accountability platform
+              Report. Track. Verify.
             </Badge>
             <h1 className="mt-4 text-4xl font-bold leading-[1.1] tracking-tight text-navy-900 sm:text-5xl">
-              Report public problems.
+              Report Civic Issues.
               <br />
-              Track every step.
+              Track Government Action.
               <br />
-              <span className="text-brand-700">Verify the repair.</span>
+              <span className="text-brand-700">Verify the Repair.</span>
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600">
-              JanTrack sends civic complaints to the right department with a deadline and evidence trail. A complaint is
-              not closed just because an officer says it is fixed. The citizen who filed it must verify the repair.
+              A transparent platform where citizens report public problems, track official action with deadlines, and
+              verify that the issue is truly resolved.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link to={reportLink}>
