@@ -12,7 +12,7 @@ const MIN_BOOTSTRAP_PASSWORD_LENGTH = 12;
  * the first admin account without inserting one by hand.
  */
 export async function ensureBootstrapAdmin(): Promise<{ created: boolean; email?: string }> {
-  const existingAdmin = await User.exists({ role: 'admin' });
+  const existingAdmin = await User.exists({ role: 'admin', isDemo: { $ne: true } });
   if (existingAdmin) return { created: false };
   if (!env.isProd) return { created: false };
 
