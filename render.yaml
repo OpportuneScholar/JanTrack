@@ -3,8 +3,10 @@
 # 2. In Render: New > Blueprint, select the repository.
 # 3. Set the secret environment variables marked "sync: false" (MONGODB_URI is required in production;
 #    BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD create the first admin when no admin exists).
-# 4. After the first deploy, set CLIENT_URL to your final https://<service>.onrender.com URL.
+#    Set GOOGLE_CLIENT_ID and VITE_GOOGLE_CLIENT_ID to the same Google OAuth Web Client ID.
+# 4. CLIENT_URL is set to the production URL https://jantrack-pq2k.onrender.com.
 # Demo seeding and demo accounts stay disabled in production by default.
+# For hackathon demo accounts, deploy the separate isolated demo service in render-demo.yaml.
 services:
   - type: web
     name: jantrack
@@ -29,7 +31,7 @@ services:
       - key: COOKIE_SECURE
         value: "true"
       - key: CLIENT_URL
-        value: https://jantrack.onrender.com
+        value: https://jantrack-pq2k.onrender.com
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_EXPIRES_IN
@@ -39,6 +41,8 @@ services:
       - key: VITE_GOOGLE_CLIENT_ID
         sync: false
       - key: DEMO_MODE
+        value: "false"
+      - key: DEMO_ISOLATED_DB
         value: "false"
       - key: ALLOW_DEMO_SEED
         value: "false"

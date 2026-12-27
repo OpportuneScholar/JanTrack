@@ -27,6 +27,7 @@ import { get } from '../lib/api';
 import { initials } from '../lib/format';
 import type { Role } from '../lib/types';
 import { Logo } from './PublicLayout';
+import LiveInfo from './LiveInfo';
 
 interface NavItem {
   to: string;
@@ -209,7 +210,8 @@ export default function AppLayout() {
       )}
 
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6">
+        <div className="sticky top-0 z-30">
+        <header className="flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6">
           <div className="flex items-center gap-3">
             <button
               className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
@@ -224,6 +226,7 @@ export default function AppLayout() {
             </span>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-3">
+            <LiveInfo className="hidden items-center gap-2 lg:flex" />
             <Link
               to="/explore"
               className="hidden rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 sm:block"
@@ -246,7 +249,7 @@ export default function AppLayout() {
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">
                 {initials(user.name)}
               </span>
-              <div className="leading-tight">
+              <div className="hidden leading-tight xl:block">
                 <p className="max-w-[140px] truncate text-sm font-semibold text-navy-900">{user.name}</p>
                 <p className="text-xs text-slate-500">{ROLE_LABEL[user.role]}</p>
               </div>
@@ -261,6 +264,10 @@ export default function AppLayout() {
             </button>
           </div>
         </header>
+        <div className="border-b border-slate-200 bg-white px-4 py-2 sm:px-6 lg:hidden">
+          <LiveInfo compact />
+        </div>
+        </div>
         <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <Outlet />
         </main>

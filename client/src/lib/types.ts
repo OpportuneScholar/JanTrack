@@ -208,4 +208,6 @@ export interface Place {
   state: string;
   pincode: string;
   tehsil?: string;
+  /** True when the user set this place manually instead of using GPS. */
+  manual?: boolean;
 }

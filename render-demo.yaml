@@ -1,0 +1,77 @@
+# JanTrack - ISOLATED DEMO deployment blueprint (for hackathon judges)
+#
+# This creates a SECOND Render web service named "jantrack-demo" with its own
+# MongoDB database. It is separate from the production service in render.yaml.
+#
+# Isolation rules enforced by the server:
+#   - Demo accounts and demo seeding in production require ALL of:
+#       DEMO_MODE=true, ALLOW_DEMO_SEED=true, DEMO_ISOLATED_DB=true
+#   - The MONGODB_URI database name MUST contain "demo" (for example
+#     "jantrack-demo"). Otherwise the server refuses to seed/start in demo mode.
+#
+# Setup:
+#   1. Create a separate MongoDB Atlas database (or cluster) named e.g. jantrack-demo.
+#      Never reuse the production database URI here.
+#   2. In Render: New > Blueprint, select this repository branch/file render-demo.yaml.
+#   3. Set the secret variables marked sync: false (MONGODB_URI points to the demo DB).
+#   4. Set GOOGLE_CLIENT_ID and VITE_GOOGLE_CLIENT_ID to your Google OAuth Web Client ID.
+#   5. Add the demo service URL to the Google OAuth client's authorised JavaScript origins.
+#   6. After the first deploy, set CLIENT_URL to the final demo service URL.
+#
+# The demo database is seeded with fictional demo records only. Production data
+# is never seeded, cleared or exposed by this service.
+services:
+  - type: web
+    name: jantrack-demo
+    runtime: node
+    plan: free
+    healthCheckPath: /api/health
+    buildCommand: npm install --include=dev --prefix server && npm install --include=dev --prefix client && npm run build --prefix client && npm run build --prefix server
+    startCommand: npm run start --prefix server
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "10000"
+      - key: SERVE_CLIENT
+        value: "true"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: CLIENT_URL
+        value: https://jantrack-demo.onrender.com
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: VITE_GOOGLE_CLIENT_ID
+        sync: false
+      - key: DEMO_MODE
+        value: "true"
+      - key: ALLOW_DEMO_SEED
+        value: "true"
+      - key: DEMO_ISOLATED_DB
+        value: "true"
+      - key: SEED_ON_START
+        value: "true"
+      - key: MONGODB_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: MAX_UPLOAD_MB
+        value: "5"

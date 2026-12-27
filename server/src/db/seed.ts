@@ -21,6 +21,7 @@ import { normalizeArea } from '../utils/area';
 import { DEFAULT_SETTINGS, DEFAULT_SLA_HOURS, EvidenceKind, Priority, Severity, ComplaintStatus } from '../utils/constants';
 import { clearSettingsCache } from '../services/settings';
 import { env } from '../config/env';
+import { demoIsolationConfigured } from '../middleware/demoGuard';
 
 // ---------------------------------------------------------------------------
 // Demo credentials. These accounts exist only for local demonstration.
@@ -145,10 +146,11 @@ async function clearAll() {
 
 export async function seedDatabase(opts: { force?: boolean } = {}): Promise<{ seeded: boolean; summary?: Record<string, number> }> {
   // Demo seeding creates accounts with public passwords. Never allow it in
-  // production unless the operator explicitly enables demo mode and demo seeding.
-  if (env.isProd && !(env.demoMode && env.allowDemoSeed)) {
+  // production unless the operator explicitly enables demo mode, demo seeding
+  // and isolation against a separate demo database (name contains "demo").
+  if (env.isProd && !demoIsolationConfigured()) {
     throw new Error(
-      'Demo seeding is disabled in production. Use the secure bootstrap administrator variables instead. Set DEMO_MODE=true and ALLOW_DEMO_SEED=true only for an isolated demo database.'
+      'Demo seeding is disabled in production. Use the secure bootstrap administrator variables instead. Set DEMO_MODE=true, ALLOW_DEMO_SEED=true and DEMO_ISOLATED_DB=true only against a separate demo database whose name contains "demo".'
     );
   }
   const existingUsers = await User.estimatedDocumentCount();

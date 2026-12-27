@@ -95,8 +95,8 @@ export default function CitizenDashboard() {
         <StatCard label="Repairs to verify" value={toVerify} icon={ShieldCheck} tone="violet" hint="Awaiting your verification" />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-        <div className="space-y-6">
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-6">
           <Card>
             <CardHeader
               titleAs="h2"
@@ -157,7 +157,7 @@ export default function CitizenDashboard() {
           </Card>
         </div>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <Card>
             <CardHeader
               titleAs="h2"

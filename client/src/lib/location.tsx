@@ -15,6 +15,7 @@ export type LocationStatus =
   | 'idle'
   | 'detecting'
   | 'granted'
+  | 'manual'
   | 'denied'
   | 'unavailable'
   | 'error';
@@ -27,6 +28,7 @@ interface LocationContextValue {
   place: Place | null;
   error: string;
   requestLocation: (force?: boolean) => Promise<void>;
+  setManualPlace: (input: { area: string; district?: string; state: string }) => void;
   clearLocation: () => void;
 }
 
@@ -82,6 +84,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<LocationStatus>(() => {
     const c = readConsent();
     const p = readPlace();
+    if (p?.manual) return 'manual';
     if (c === 'granted' && p) return 'granted';
     if (c === 'denied') return 'denied';
     return 'idle';
@@ -178,6 +181,26 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     [consent, detectOnce, reverseGeocode]
   );
 
+  const setManualPlace = useCallback((input: { area: string; district?: string; state: string }) => {
+    const area = input.area.trim();
+    const state = input.state.trim();
+    const district = (input.district || '').trim() || area;
+    const manualPlace: Place = {
+      lat: 0,
+      lng: 0,
+      address: [area, district !== area ? district : '', state].filter(Boolean).join(', '),
+      area,
+      district,
+      state,
+      pincode: '',
+      manual: true,
+    };
+    setPlace(manualPlace);
+    writePlace(manualPlace);
+    setStatus('manual');
+    setError('');
+  }, []);
+
   const clearLocation = useCallback(() => {
     setPlace(null);
     writePlace(null);
@@ -201,18 +224,21 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
+    // A saved place (GPS or manual) is reused across pages and after login.
+    // Do not ask the browser for GPS again when a place is already known.
+    if (readPlace()) return;
     if (consent === 'denied') {
       setStatus('denied');
       return;
     }
-    // If consent granted previously, silently refresh; else attempt one prompt.
+    // No saved place yet: attempt one location request.
     requestLocation(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const value = useMemo<LocationContextValue>(
-    () => ({ status, consent, place, error, requestLocation, clearLocation }),
-    [status, consent, place, error, requestLocation, clearLocation]
+    () => ({ status, consent, place, error, requestLocation, setManualPlace, clearLocation }),
+    [status, consent, place, error, requestLocation, setManualPlace, clearLocation]
   );
 
   return <LocationContext.Provider value={value}>{children}</LocationContext.Provider>;

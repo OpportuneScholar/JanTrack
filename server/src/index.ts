@@ -4,15 +4,24 @@ import { env } from './config/env';
 import { connectDB, disconnectDB, isUsingMemoryDb } from './db/connect';
 import { seedDatabase } from './db/seed';
 import { ensureBootstrapAdmin } from './db/bootstrap';
+import { demoAccountsAllowed, isIsolatedDemoDatabase } from './middleware/demoGuard';
 import { User } from './models/User';
 import { startSlaScheduler } from './services/slaJob';
 
 async function main() {
   await connectDB();
 
-  // Production never seeds demo accounts. The first administrator is created
-  // from BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD instead.
-  if (env.isProd && !env.demoMode) {
+  // Fail closed: production demo seeding is only allowed on a database whose
+  // name contains "demo". This prevents demo mode running on production data.
+  if (env.isProd && env.seedOnStart && !isIsolatedDemoDatabase()) {
+    throw new Error(
+      'Refusing to start demo mode in production: the configured MONGODB_URI database name does not contain "demo". Use a separate demo database.'
+    );
+  }
+
+  // Production (non-demo) creates the first administrator from
+  // BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD instead of seeding.
+  if (env.isProd && !demoAccountsAllowed()) {
     const bootstrap = await ensureBootstrapAdmin();
     if (bootstrap.created) {
       // eslint-disable-next-line no-console

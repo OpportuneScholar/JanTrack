@@ -10,6 +10,8 @@ const original = {
   isProd: env.isProd,
   demoMode: env.demoMode,
   allowDemoSeed: env.allowDemoSeed,
+  demoIsolatedDb: env.demoIsolatedDb,
+  mongodbUri: env.mongodbUri,
   bootstrapAdminEmail: env.bootstrapAdminEmail,
   bootstrapAdminPassword: env.bootstrapAdminPassword,
   bootstrapAdminName: env.bootstrapAdminName,
@@ -27,6 +29,8 @@ afterEach(() => {
   env.isProd = original.isProd;
   env.demoMode = original.demoMode;
   env.allowDemoSeed = original.allowDemoSeed;
+  env.demoIsolatedDb = original.demoIsolatedDb;
+  env.mongodbUri = original.mongodbUri;
   env.bootstrapAdminEmail = original.bootstrapAdminEmail;
   env.bootstrapAdminPassword = original.bootstrapAdminPassword;
   env.bootstrapAdminName = original.bootstrapAdminName;
@@ -51,10 +55,33 @@ describe('Production demo seed protection', () => {
     expect(await User.estimatedDocumentCount()).toBe(before);
   });
 
-  it('allows demo seeding only when both production demo flags are explicitly enabled', async () => {
+  it('refuses demo seeding in production when DEMO_ISOLATED_DB is off', async () => {
     env.isProd = true;
     env.demoMode = true;
     env.allowDemoSeed = true;
+    env.demoIsolatedDb = false;
+    const before = await User.estimatedDocumentCount();
+    await expect(seedDatabase({ force: true })).rejects.toThrow(/disabled in production/i);
+    expect(await User.estimatedDocumentCount()).toBe(before);
+  });
+
+  it('refuses demo seeding in production when the database name is not a demo database', async () => {
+    env.isProd = true;
+    env.demoMode = true;
+    env.allowDemoSeed = true;
+    env.demoIsolatedDb = true;
+    env.mongodbUri = 'mongodb://127.0.0.1:27017/jantrack?retryWrites=true';
+    const before = await User.estimatedDocumentCount();
+    await expect(seedDatabase({ force: true })).rejects.toThrow(/disabled in production/i);
+    expect(await User.estimatedDocumentCount()).toBe(before);
+  });
+
+  it('allows demo seeding only when all production demo flags are enabled on an isolated demo database', async () => {
+    env.isProd = true;
+    env.demoMode = true;
+    env.allowDemoSeed = true;
+    env.demoIsolatedDb = true;
+    env.mongodbUri = 'mongodb://127.0.0.1:27017/jantrack-demo?retryWrites=true';
     const result = await seedDatabase({ force: true });
     expect(result.seeded).toBe(true);
     expect(await User.exists({ role: 'admin', isDemo: true })).toBeTruthy();
@@ -66,6 +93,7 @@ describe('Secure production admin bootstrap', () => {
     await User.deleteMany({ role: 'admin' });
     env.isProd = true;
     env.demoMode = false;
+    env.demoIsolatedDb = false;
     env.bootstrapAdminEmail = '';
     env.bootstrapAdminPassword = '';
     await expect(ensureBootstrapAdmin()).rejects.toThrow(/BOOTSTRAP_ADMIN_EMAIL/);

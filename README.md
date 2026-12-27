@@ -10,8 +10,10 @@ Public infrastructure problems such as potholes, garbage, broken streetlights, w
 
 ## Key features
 
-- **Public site:** landing page with live counts, project pages, public complaint explorer with masked identities, public complaint detail, registration and login. An admin can turn the public explorer off.
+- **Public site:** landing page with live counts, project pages, public complaint explorer with masked identities, public complaint detail, registration, login with email/password or Google, and an optional demo account panel. An admin can turn the public explorer off.
+- **Location and live time in every navbar:** the public website and the citizen, officer and administrator dashboards share one location and clock widget. It shows the detected area/city and state, a refresh location control, a continuously updating local clock and IST time. The detected place is reused across pages and after login. If location permission is denied, the user can select a locality or enter an area and state manually. Manual or GPS place is display-only and never overwrites a citizen's verified locality or locality ID.
 - **Accounts and roles:** citizen, officer and admin accounts with server-side role checks. Passwords use bcrypt. Sessions use an httpOnly JWT cookie. Profile edit and password change are included.
+- **Google sign-in:** "Continue with Google" below the email login button, separated by an OR divider, using the official Google Identity Services button. The backend verifies every Google ID token and checks the audience against `GOOGLE_CLIENT_ID`.
 - **Complaint intake:** title, description, category, location by browser GPS, map pin or address search, and photos up to 5 MB in JPG, PNG or WebP. Optional AI analysis uses Google Gemini when a key is set, with a clearly labelled keyword fallback when it is not.
 - **Routing and SLA:** category-to-department mapping, workload-based officer assignment, and an SLA due time from priority. A background job creates SLA alerts and notifications.
 - **Lifecycle:** `submitted → under_review → assigned → in_progress → marked_resolved → awaiting_verification → citizen_verified`, plus `reopened` and `escalated`. The server rejects invalid transitions with HTTP 409 and writes every change to the complaint timeline.
@@ -39,14 +41,15 @@ Public infrastructure problems such as potholes, garbage, broken streetlights, w
 .
 ├── client/              React single-page app (Vite)
 │   ├── src/pages/       public, citizen, officer and admin pages
-│   ├── src/components/  UI, maps, layouts, complaint widgets
-│   └── src/lib/         API client, auth, types, formatting
+│   ├── src/components/  UI, maps, layouts (shared LiveInfo navbar widget), complaint widgets
+│   └── src/lib/         API client, auth, shared location context, types, formatting
 ├── server/              REST API under /api (Express + TypeScript)
 │   ├── src/models/      Mongoose schemas
 │   ├── src/routes/      auth, meta, ai, location, public, complaints, officer, admin, notifications
 │   ├── src/services/    lifecycle, routing, AI, storage, notifications, audit, SLA job
-│   └── tests/           API tests
-├── render.yaml          Render blueprint (single service: API + built client)
+│   └── src/tests/       API tests
+├── render.yaml          Render blueprint (production: single service, demo accounts locked)
+├── render-demo.yaml     Render blueprint (separate isolated demo service + demo database)
 ├── .env.example         Environment template with comments
 └── package.json         Root scripts
 ```
@@ -72,6 +75,7 @@ Open **http://localhost:5173**.
 - Without `server/.env`, JanTrack uses an in-memory MongoDB, a development JWT secret, the keyword AI fallback and local image storage. The database is seeded automatically when empty.
 - The first start of the in-memory engine downloads a MongoDB binary once. Later starts are faster.
 - Vite proxies `/api` and `/uploads` to `http://127.0.0.1:5000`.
+- For local Google sign-in, set both `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID` in `server/.env` to your Google OAuth Web Client ID, then restart `npm run dev`.
 
 To run the two parts separately:
 
@@ -90,14 +94,17 @@ Copy `.env.example` to `server/.env` and edit the values you need. The server al
 | `JWT_SECRET` | Signs session tokens | Development: development secret. Production: server refuses to start. |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Gemini AI analysis | Keyword fallback analysis, labelled in the UI. |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Cloud image storage | Local disk storage in `server/uploads`. |
-| `CLIENT_URL` | Frontend URL for CORS and links | `http://localhost:5173` |
+| `CLIENT_URL` | Frontend URL for CORS and links | `http://localhost:5173` in development; `https://jantrack-pq2k.onrender.com` in `render.yaml` |
 | `PORT`, `HOST` | API bind address | `5000`, `127.0.0.1` |
 | `COOKIE_SECURE` | Secure session cookie flag | `true` in production |
 | `JWT_EXPIRES_IN` | Session lifetime | `7d` |
 | `MAX_UPLOAD_MB`, `UPLOAD_DIR` | Upload limit and local folder | `5`, `uploads` |
-| `SEED_ON_START` | Seed demo data when the database is empty | `true` in development, `false` in production. Ignored in production unless `DEMO_MODE=true` and `ALLOW_DEMO_SEED=true`. |
+| `SEED_ON_START` | Seed demo data when the database is empty | `true` in development, `false` in production. Ignored in production unless `DEMO_MODE=true`, `ALLOW_DEMO_SEED=true` and `DEMO_ISOLATED_DB=true`. |
 | `DEMO_MODE` | Enables demo accounts and features. Keep `false` in production. | `false` |
 | `ALLOW_DEMO_SEED` | Extra opt-in for demo seeding in production. Keep `false` in production. | `false` |
+| `DEMO_ISOLATED_DB` | Confirms the production database is a separate demo database whose name contains `demo` (for example `jantrack-demo`). Keep `false` for production data. | `false` |
+| `GOOGLE_CLIENT_ID` | Google OAuth Web Client ID used by the backend to verify Google ID tokens. Not a secret. | Google sign-in returns "not configured". |
+| `VITE_GOOGLE_CLIENT_ID` | Same Google OAuth Web Client ID for the Vite client build. Must be set at build time. Not a secret. | Login page shows "Google sign-in is not configured." |
 | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | Creates the first admin in production when no admin exists. Password must be at least 12 characters. | Production startup fails until they are set. Never log or commit them. |
 | `SERVE_CLIENT` | Serve `client/dist` from the API server | `false` |
 | `TRUST_PROXY` | Trusted proxy hops for rate limiting | `0` (set `1` behind Render or another proxy) |
@@ -114,9 +121,9 @@ Copy `.env.example` to `server/.env` and edit the values you need. The server al
 | `npm test` | Run the server API tests |
 | `npm run typecheck` | Type-check server and client |
 
-## Demo access
+## Demo access and isolation
 
-When demo data is seeded, three main accounts are available. Other demo users are listed in `server/src/db/seed.ts`.
+When demo data is configured, three main demo accounts are available. Other demo users are listed in `server/src/db/seed.ts`.
 
 | Role | Email | Password |
 | --- | --- | --- |
@@ -124,21 +131,70 @@ When demo data is seeded, three main accounts are available. Other demo users ar
 | Officer | `roads.officer@jantrack.demo` | `Officer@1234` |
 | Admin | `admin@jantrack.demo` | `Admin@1234` |
 
-The login page also has quick-fill buttons for these accounts.
+On the login page, the **Explore Demo Accounts** panel has three role buttons (Citizen Demo, Officer Demo, Admin Demo). Clicking a role fills the email and password fields and marks the role as **Selected**. It does not log in. The judge then clicks **Log in** to enter the matching dashboard.
 
-**Demo accounts are for local demonstration only.** The passwords are public in this repository. Never keep these accounts or the demo seed in a public deployment with real data. `npm run seed` clears the database it points at.
+**Demo vs production data**
+
+- Demo accounts are fictional accounts marked `isDemo: true`. Public demo records are labelled as demonstration data.
+- Real citizens, officers and administrators are non-demo accounts. Demo accounts never access or change production data when production demo access is locked.
+- In production, demo buttons are hidden and the page shows "Demo currently unavailable" unless the full isolated demo configuration below is set.
+- Demo passwords are public in this repository. Never keep demo accounts or demo seed data in a database with real citizen or administrative records.
+- `npm run seed` clears the configured database before seeding. Never run it against production data.
+
+**Production demo security rules**
+
+Demo accounts and demo seeding in production are allowed only when ALL of these are true:
+
+1. `DEMO_MODE=true`
+2. `ALLOW_DEMO_SEED=true`
+3. `DEMO_ISOLATED_DB=true`
+4. `MONGODB_URI` points to a separate demo database whose name contains `demo` (for example `jantrack-demo`).
+
+The server refuses to seed or start in production demo mode against a database whose name does not contain `demo`. `DEMO_MODE` alone never exposes demo accounts. The main production blueprint (`render.yaml`) keeps demo off.
+
+**Separate demo deployment (recommended for hackathon judges)**
+
+Use `render-demo.yaml` to deploy a second, isolated Render web service (`jantrack-demo`) with its own MongoDB database:
+
+1. Create a separate MongoDB Atlas database named `jantrack-demo` (or another name containing `demo`). Do not reuse the production database.
+2. In Render: **New > Blueprint**, select this repository and the `render-demo.yaml` file. Alternatively, copy the settings into a second manual web service.
+3. Enter the manual secrets listed in the file, especially the separate demo `MONGODB_URI`, `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID`.
+4. After deploy, set `CLIENT_URL` to the final demo service URL and add that URL to the Google OAuth client's authorised JavaScript origins.
+5. Open the demo service login page. The three demo buttons fill credentials, and Log in opens the Citizen, Officer or Admin dashboard seeded with demo-only data.
 
 ## Google sign-in (optional)
 
-To enable "Continue with Google" on the login page:
+The login page shows **Continue with Google** below the email/password **Log in** button, separated by an OR divider. The button uses the official Google Identity Services button (official Google logo and text).
 
-1. Create a Google Cloud project and an OAuth 2.0 client ID (Web application) at https://console.cloud.google.com/apis/credentials.
-2. Add your site URL (e.g. ) to the authorised JavaScript origins.
-3. Set  in  (or as a Render env var) to the client ID.
-4. Set  in the client environment to the same client ID (for Vite builds, add it to  or as a Render build env var).
-5. Restart the server. The "Continue with Google" button will appear on the login page.
+### Google Cloud setup
 
-If  is not set, the button is hidden and the fallback message "Google sign-in is not configured." is shown.
+1. In Google Cloud Console, open **APIs & Services > Credentials** and create (or reuse) an **OAuth 2.0 Client ID** of type **Web application**. Do not create a client secret requirement for the browser flow; only the Client ID is used by JanTrack.
+2. Under **Authorised JavaScript origins**, add:
+   - `https://jantrack-pq2k.onrender.com` (production)
+   - `http://localhost:5173` (local development)
+   - If you use a separate demo service, add its URL too (for example `https://jantrack-demo.onrender.com`).
+3. Copy the **Client ID** (it ends with `.apps.googleusercontent.com`). It is not a secret.
+4. Do **not** put any Google Client Secret into frontend code, this repository or public README text. JanTrack does not use a Google Client Secret.
+
+### Required environment variables (exact names)
+
+| Where | Variable | Value |
+| --- | --- | --- |
+| Render backend service | `GOOGLE_CLIENT_ID` | Your Google OAuth Web Client ID |
+| Render client build (same service env) | `VITE_GOOGLE_CLIENT_ID` | The same Google OAuth Web Client ID |
+| Local `server/.env` | `GOOGLE_CLIENT_ID` | The same Google OAuth Web Client ID |
+| Local `server/.env` | `VITE_GOOGLE_CLIENT_ID` | The same Google OAuth Web Client ID |
+
+`VITE_GOOGLE_CLIENT_ID` must be present when the Vite production build runs (`npm run build --prefix client`). In `render.yaml` both are declared with `sync: false`, so Render asks you to enter them in the service Environment settings before the build.
+
+### How verification works
+
+- The browser gets a Google ID token from Google Identity Services after the user chooses a Google account.
+- The frontend sends the ID token to `POST /api/auth/google` as `{ idToken }`.
+- The backend verifies the token with Google, checks that the token audience (`aud`) equals `GOOGLE_CLIENT_ID`, and checks that the Google email is verified.
+- Existing accounts are matched by email. New Google users get a citizen account (`role: citizen`, `isDemo: false`).
+- If the user cancels the Google popup, nothing happens and no error is shown. Invalid tokens and misconfiguration return clear API errors.
+- If `VITE_GOOGLE_CLIENT_ID` is missing at build time, the login page shows "Google sign-in is not configured." instead of the button.
 
 ## Tests
 
@@ -148,19 +204,25 @@ npm run typecheck # server and client type checks
 npm run build     # server build and client production build
 ```
 
-The tests use the in-memory MongoDB fallback and no external keys, so AI tests cover the keyword fallback. Gemini, Cloudinary and live deployment paths are not covered by the automated tests.
+The tests use the in-memory MongoDB fallback and no external keys, so AI tests cover the keyword fallback. Gemini, Cloudinary and live deployment paths are not covered by the automated tests. Google token verification logic is tested with a mocked Google endpoint.
 
 ## Deployment
 
-Deployment configuration is included, but no hosted deployment is verified from this repository.
+Production URL: **https://jantrack-pq2k.onrender.com**
 
-- `render.yaml` describes a single Render web service that builds the client and server and serves both. Set the secret variables in Render (`MONGODB_URI`, `JWT_SECRET`, optional Gemini and Cloudinary keys) and set `CLIENT_URL` to the final service URL.
+- `render.yaml` describes the production Render web service (API + built client). It sets `CLIENT_URL` to `https://jantrack-pq2k.onrender.com` and keeps demo mode off.
+- Secret or per-environment variables marked `sync: false` must be entered manually in Render:
+  - Required for all deployments: `MONGODB_URI` (production database), `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` (first admin, password 12+ characters).
+  - Required for Google sign-in: `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID` (same value).
+  - Optional: `GEMINI_API_KEY`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
+  - `JWT_SECRET` is generated by Render. Keep `DEMO_MODE=false`, `ALLOW_DEMO_SEED=false`, `DEMO_ISOLATED_DB=false` on the production service.
+- For an isolated hackathon demo, deploy `render-demo.yaml` as a second service with a separate demo database and the demo flags enabled on that service only.
 - `client/vercel.json` is a frontend template for a separate API host. Replace the `YOUR-JANTRACK-API.onrender.com` placeholder in both rewrites before use.
-- Demo seeding is disabled in production by default in the blueprint. Set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` to create the first admin securely. Keep `DEMO_MODE` and `ALLOW_DEMO_SEED` as `false`.
 - Health check path: `/api/health`.
 
 ## Notes
 
 - JanTrack is a prototype for demonstration. It is not a government system and its demo data is fictional.
 - Geocoding uses the public Nominatim service and needs a network connection; when it fails the form falls back to manual address entry.
+- The navbar location is display-only. Selecting or detecting a location in the navbar does not change a citizen's registered locality, locality ID or verified residence status.
 - There is no email or SMS delivery; notifications appear inside the app.

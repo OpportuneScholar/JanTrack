@@ -95,7 +95,8 @@ export default function Register() {
   const detectedPlace = locationCtx.place;
 
   useEffect(() => {
-    if (!localities.length || !detectedPlace || autoAppliedRef.current) return;
+    // Only auto-apply a GPS-detected place, never a manually typed navbar place.
+    if (!localities.length || !detectedPlace || detectedPlace.manual || autoAppliedRef.current) return;
     autoAppliedRef.current = true;
     applyPlace(detectedPlace);
     // eslint-disable-next-line react-hooks/exhaustive-deps

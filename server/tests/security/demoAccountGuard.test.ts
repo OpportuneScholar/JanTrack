@@ -10,7 +10,13 @@ import {
   teardownTestDb,
 } from '../helpers';
 
-const original = { isProd: env.isProd, demoMode: env.demoMode };
+const original = {
+  isProd: env.isProd,
+  demoMode: env.demoMode,
+  allowDemoSeed: env.allowDemoSeed,
+  demoIsolatedDb: env.demoIsolatedDb,
+  mongodbUri: env.mongodbUri,
+};
 
 beforeAll(async () => {
   await setupTestDb();
@@ -23,6 +29,9 @@ afterAll(async () => {
 afterEach(() => {
   env.isProd = original.isProd;
   env.demoMode = original.demoMode;
+  env.allowDemoSeed = original.allowDemoSeed;
+  env.demoIsolatedDb = original.demoIsolatedDb;
+  env.mongodbUri = original.mongodbUri;
 });
 
 describe('Production demo account protection', () => {
@@ -97,5 +106,36 @@ describe('Production demo account protection', () => {
     const shown = await agent().get('/api/meta/status-options');
     expect(shown.status).toBe(200);
     expect(shown.body.demoAccountsEnabled).toBe(true);
+  });
+
+  it('allows demo accounts in production only with all demo flags and an isolated demo database', async () => {
+    env.isProd = true;
+    env.demoMode = true;
+    env.allowDemoSeed = true;
+    env.demoIsolatedDb = true;
+    env.mongodbUri = 'mongodb://127.0.0.1:27017/jantrack-demo?retryWrites=true';
+
+    const meta = await agent().get('/api/meta/status-options');
+    expect(meta.status).toBe(200);
+    expect(meta.body.demoAccountsEnabled).toBe(true);
+
+    for (const account of [MAIN_CITIZEN, OFFICER, ADMIN]) {
+      const res = await agent().post('/api/auth/login').send({ email: account.email, password: account.password });
+      expect(res.status).toBe(200);
+      expect(res.body.user.isDemo).toBe(true);
+    }
+  });
+
+  it('keeps demo accounts blocked in production when the database name is not a demo database', async () => {
+    env.isProd = true;
+    env.demoMode = true;
+    env.allowDemoSeed = true;
+    env.demoIsolatedDb = true;
+    env.mongodbUri = 'mongodb://127.0.0.1:27017/jantrack?retryWrites=true';
+
+    const meta = await agent().get('/api/meta/status-options');
+    expect(meta.body.demoAccountsEnabled).toBe(false);
+    const res = await agent().post('/api/auth/login').send(MAIN_CITIZEN);
+    expect(res.status).toBe(401);
   });
 });

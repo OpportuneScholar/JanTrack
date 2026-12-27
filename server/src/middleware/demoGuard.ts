@@ -1,14 +1,49 @@
 import { env } from '../config/env';
 import { ApiError } from '../utils/errors';
 
+const DEMO_DB_PATTERN = /^mongodb(?:\+srv)?:\/\/[^/]+\/([^?]+)/i;
+
 /**
- * Demo accounts are allowed in local development and tests only. Production
- * always rejects demo accounts until a separate demo database and deployment
- * isolation exists. Setting DEMO_MODE=true alone does not expose demo accounts
- * on a real production database.
+ * Returns the database name from a MongoDB connection string.
+ * Handles mongodb:// and mongodb+srv:// URIs.
+ */
+export function databaseNameFromUri(uri: string = env.mongodbUri): string {
+  const match = String(uri || '').match(DEMO_DB_PATTERN);
+  if (!match) return '';
+  try {
+    return decodeURIComponent(match[1]).replace(/\/+$/, '').trim();
+  } catch {
+    return match[1].replace(/\/+$/, '').trim();
+  }
+}
+
+/**
+ * True only when the configured MongoDB database is clearly named as a demo
+ * database (its name contains "demo", for example "jantrack-demo").
+ * This is a technical guard so demo mode cannot be enabled by accident on the
+ * real production database.
+ */
+export function isIsolatedDemoDatabase(uri: string = env.mongodbUri): boolean {
+  return /demo/i.test(databaseNameFromUri(uri));
+}
+
+/**
+ * Demo access in production requires all three explicit flags AND a separate
+ * database whose name contains "demo". Outside production demo accounts and
+ * seeding are allowed as before.
+ */
+export function demoIsolationConfigured(): boolean {
+  if (!env.isProd) return true;
+  return Boolean(env.demoMode && env.allowDemoSeed && env.demoIsolatedDb && isIsolatedDemoDatabase());
+}
+
+/**
+ * Demo accounts are allowed in local development and tests. In production they
+ * are allowed only with the full isolated demo configuration above. Setting
+ * DEMO_MODE alone never exposes demo accounts on a production database.
  */
 export function demoAccountsAllowed(): boolean {
-  return !env.isProd;
+  return !env.isProd || demoIsolationConfigured();
 }
 
 export function isDemoAccountBlocked(user: { isDemo?: boolean | null }): boolean {

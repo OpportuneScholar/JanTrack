@@ -22,10 +22,13 @@ const isTest = nodeEnv === 'test';
 const serverRoot = path.resolve(__dirname, '../..');
 const demoMode = bool(process.env.DEMO_MODE, false);
 const allowDemoSeed = bool(process.env.ALLOW_DEMO_SEED, false);
+// Explicit operator confirmation that the configured database is dedicated to demo data.
+const demoIsolatedDb = bool(process.env.DEMO_ISOLATED_DB, false);
 // Demo seeding is never allowed in production unless the operator explicitly
-// opts in with both DEMO_MODE=true and ALLOW_DEMO_SEED=true on an isolated demo database.
+// opts in with DEMO_MODE=true, ALLOW_DEMO_SEED=true and DEMO_ISOLATED_DB=true
+// against an isolated demo database (database name must contain "demo").
 const seedRequested = bool(process.env.SEED_ON_START, !isProd && !isTest);
-const seedOnStart = seedRequested && (!isProd || (demoMode && allowDemoSeed));
+const seedOnStart = seedRequested && (!isProd || (demoMode && allowDemoSeed && demoIsolatedDb));
 
 let jwtSecret = process.env.JWT_SECRET || '';
 if (!jwtSecret) {
@@ -61,6 +64,7 @@ export const env = {
   seedOnStart,
   demoMode,
   allowDemoSeed,
+  demoIsolatedDb,
   bootstrapAdminEmail: process.env.BOOTSTRAP_ADMIN_EMAIL || '',
   bootstrapAdminPassword: process.env.BOOTSTRAP_ADMIN_PASSWORD || '',
   bootstrapAdminName: process.env.BOOTSTRAP_ADMIN_NAME || 'JanTrack Administrator',
