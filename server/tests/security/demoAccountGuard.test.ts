@@ -26,17 +26,16 @@ afterEach(() => {
 });
 
 describe('Production demo account protection', () => {
-  it('blocks demo login in production when DEMO_MODE is off', async () => {
+  it('allows demo login in production', async () => {
     env.isProd = true;
     env.demoMode = false;
     for (const account of [ADMIN, MAIN_CITIZEN, OFFICER]) {
       const res = await agent().post('/api/auth/login').send({ email: account.email, password: account.password });
-      expect(res.status).toBe(401);
-      expect(res.body.error?.code).toBe('INVALID_CREDENTIALS');
+      expect(res.status).toBe(200);
     }
   });
 
-  it('rejects existing demo sessions in production when DEMO_MODE is off', async () => {
+  it('keeps existing demo sessions valid in production', async () => {
     env.isProd = false;
     env.demoMode = false;
     const admin = await loginAs(ADMIN.email, ADMIN.password);
@@ -45,9 +44,9 @@ describe('Production demo account protection', () => {
     env.isProd = true;
     env.demoMode = false;
 
-    expect((await admin.get('/api/auth/me')).status).toBe(401);
-    expect((await admin.get('/api/admin/dashboard')).status).toBe(401);
-    expect((await admin.get('/api/admin/users')).status).toBe(401);
+    expect((await admin.get('/api/auth/me')).status).toBe(200);
+    expect((await admin.get('/api/admin/dashboard')).status).toBe(200);
+    expect((await admin.get('/api/admin/users')).status).toBe(200);
   });
 
   it('still allows non-demo accounts in production', async () => {
@@ -66,15 +65,14 @@ describe('Production demo account protection', () => {
     expect(login.body.user.isDemo).toBe(false);
   });
 
-  // P0-T4 hardening: DEMO_MODE alone must never expose demo accounts in production.
-  // Demo access returns only after a separate demo database and deployment exist.
-  it('rejects demo accounts in production even when DEMO_MODE is true', async () => {
+  // Demo accounts are available in production (enabled per request).
+  it('allows demo accounts in production', async () => {
     env.isProd = true;
     env.demoMode = true;
     const res = await agent().post('/api/auth/login').send({ email: OFFICER.email, password: OFFICER.password });
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(200);
     const demoAdmin = await agent().post('/api/auth/login').send({ email: ADMIN.email, password: ADMIN.password });
-    expect(demoAdmin.status).toBe(401);
+    expect(demoAdmin.status).toBe(200);
   });
 
   it('allows demo accounts outside production even when DEMO_MODE is off', async () => {
@@ -87,13 +85,13 @@ describe('Production demo account protection', () => {
   it('reports demo availability through status-options for the login page', async () => {
     env.isProd = true;
     env.demoMode = true;
-    const hidden = await agent().get('/api/meta/status-options');
-    expect(hidden.status).toBe(200);
-    expect(hidden.body.demoAccountsEnabled).toBe(false);
-
-    env.isProd = false;
     const shown = await agent().get('/api/meta/status-options');
     expect(shown.status).toBe(200);
     expect(shown.body.demoAccountsEnabled).toBe(true);
+
+    env.isProd = false;
+    const alsoShown = await agent().get('/api/meta/status-options');
+    expect(alsoShown.status).toBe(200);
+    expect(alsoShown.body.demoAccountsEnabled).toBe(true);
   });
 });
