@@ -11,7 +11,8 @@ interface AuthContextValue {
     email: string;
     password: string;
     phone?: string;
-    area: string;
+    localityId?: string;
+    area?: string;
     district?: string;
     state?: string;
     pincode?: string;
@@ -46,7 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return data.user;
   }, []);
 
-  const register = useCallback(async (input: { name: string; email: string; password: string; phone?: string; area: string; district?: string; state?: string; pincode?: string }) => {
+  const register = useCallback(async (input: { name: string; email: string; password: string; phone?: string; localityId?: string; area?: string; district?: string; state?: string; pincode?: string }) => {
     const data = await post<{ user: User }>('/auth/register', input);
     setUser(data.user);
     return data.user;

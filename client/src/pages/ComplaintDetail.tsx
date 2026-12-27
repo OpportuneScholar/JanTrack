@@ -79,7 +79,8 @@ export default function ComplaintDetail() {
 
   // Citizen dialogs
   const [verifyOpen, setVerifyOpen] = useState(false);
-  const [rejectOpen, setRejectOpen] = useState(false);
+  const [partialOpen, setPartialOpen] = useState(false);
+  const [notFixedOpen, setNotFixedOpen] = useState(false);
   const [voteComment, setVoteComment] = useState('');
   const [voteBusy, setVoteBusy] = useState(false);
   const [escalateOpen, setEscalateOpen] = useState(false);
@@ -180,14 +181,15 @@ export default function ComplaintDetail() {
 
   // ---------------- Citizen actions ----------------
 
-  const submitVote = async (decision: 'verified' | 'rejected') => {
+  const submitVote = async (decision: 'verified' | 'partially_fixed' | 'not_fixed') => {
     setVoteBusy(true);
     await run(
       () => api(`/complaints/${complaint.id}/verify`, { method: 'POST', body: { decision, comment: voteComment.trim() } }),
       (data) => {
         update(data.complaint, data.message);
         setVerifyOpen(false);
-        setRejectOpen(false);
+        setPartialOpen(false);
+        setNotFixedOpen(false);
         setVoteComment('');
       }
     );
@@ -487,10 +489,13 @@ export default function ComplaintDetail() {
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button onClick={() => { setVoteComment(''); setVerifyOpen(true); }}>
-                        <CheckCircle2 className="h-4 w-4" /> Verify repair
+                        <CheckCircle2 className="h-4 w-4" /> Problem resolved
                       </Button>
-                      <Button variant="dangerOutline" onClick={() => { setVoteComment(''); setRejectOpen(true); }}>
-                        Reject repair
+                      <Button variant="secondary" onClick={() => { setVoteComment(''); setPartialOpen(true); }}>
+                        Partly fixed
+                      </Button>
+                      <Button variant="dangerOutline" onClick={() => { setVoteComment(''); setNotFixedOpen(true); }}>
+                        Not fixed
                       </Button>
                     </div>
                     <p className="text-xs text-slate-500">
@@ -862,27 +867,55 @@ export default function ComplaintDetail() {
       </ConfirmDialog>
 
       <Modal
-        open={rejectOpen}
-        title="Reject this repair"
-        onClose={() => setRejectOpen(false)}
+        open={partialOpen}
+        title="Report a partly fixed repair"
+        onClose={() => setPartialOpen(false)}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setRejectOpen(false)} disabled={voteBusy}>
+            <Button variant="secondary" onClick={() => setPartialOpen(false)} disabled={voteBusy}>
               Cancel
             </Button>
-            <Button variant="danger" loading={voteBusy} onClick={() => submitVote('rejected')}>
-              Reject and reopen complaint
+            <Button variant="danger" loading={voteBusy} onClick={() => submitVote('partially_fixed')} disabled={voteComment.trim().length < 3}>
+              Submit partial feedback
             </Button>
           </>
         }
       >
         <Alert tone="warning" className="mb-3">
-          The complaint will be reopened immediately and sent back to the department. Rejection counts are visible to
-          administrators.
+          Partial feedback is recorded and may trigger review or reopening when enough citizens agree.
         </Alert>
-        <Field label="Why is the repair not acceptable?" htmlFor="reject-comment" required>
+        <Field label="What is still wrong?" htmlFor="partial-comment" required>
           <Textarea
-            id="reject-comment"
+            id="partial-comment"
+            rows={3}
+            placeholder="For example: Half of the pothole was filled, but the rest is still open."
+            value={voteComment}
+            onChange={(e) => setVoteComment(e.target.value)}
+          />
+        </Field>
+      </Modal>
+
+      <Modal
+        open={notFixedOpen}
+        title="Report that the repair is not fixed"
+        onClose={() => setNotFixedOpen(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setNotFixedOpen(false)} disabled={voteBusy}>
+              Cancel
+            </Button>
+            <Button variant="danger" loading={voteBusy} onClick={() => submitVote('not_fixed')} disabled={voteComment.trim().length < 3}>
+              Submit not-fixed feedback
+            </Button>
+          </>
+        }
+      >
+        <Alert tone="warning" className="mb-3">
+          Not-fixed feedback is recorded for administrator review. It does not by itself accuse the department of wrongdoing.
+        </Alert>
+        <Field label="Why is the repair not acceptable?" htmlFor="notfixed-comment" required>
+          <Textarea
+            id="notfixed-comment"
             rows={3}
             placeholder="For example: The pothole is still open and the road is dangerous."
             value={voteComment}

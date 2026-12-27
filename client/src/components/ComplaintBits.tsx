@@ -223,7 +223,7 @@ export function VerificationPanel({ complaint }: { complaint: Complaint }) {
                 <span
                   className={clsx(
                     'mt-0.5 rounded-full p-1.5',
-                    v.decision === 'verified' ? 'bg-brand-50 text-brand-700' : 'bg-rose-50 text-rose-700'
+                    v.decision === 'verified' ? 'bg-brand-50 text-brand-700' : v.decision === 'partially_fixed' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'
                   )}
                 >
                   {v.decision === 'verified' ? <ThumbsUp className="h-3.5 w-3.5" /> : <ThumbsDown className="h-3.5 w-3.5" />}
@@ -241,7 +241,7 @@ export function VerificationPanel({ complaint }: { complaint: Complaint }) {
                           : 'bg-rose-50 text-rose-800 ring-rose-200'
                       }
                     >
-                      {v.decision === 'verified' ? 'Verified' : 'Rejected'}
+                      {v.decision === 'verified' ? 'Verified' : v.decision === 'partially_fixed' ? 'Partly fixed' : 'Not fixed'}
                     </Badge>
                     <span className="text-xs text-slate-400">{formatDateTime(v.createdAt)}</span>
                   </div>
@@ -267,7 +267,7 @@ export function VerificationPanel({ complaint }: { complaint: Complaint }) {
                       : 'bg-rose-50 text-rose-800 ring-rose-200'
                   }
                 >
-                  {v.decision === 'verified' ? 'Verified' : 'Rejected'} · round {v.round}
+                  {v.decision === 'verified' ? 'Verified' : v.decision === 'partially_fixed' ? 'Partly fixed' : 'Not fixed'} · round {v.round}
                 </Badge>
                 {v.comment && <span className="w-full text-xs text-slate-500">“{v.comment}”</span>}
                 <span className="ml-auto text-xs text-slate-400">{formatDateTime(v.createdAt)}</span>

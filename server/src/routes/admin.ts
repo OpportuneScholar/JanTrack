@@ -31,6 +31,13 @@ import { notify, notifyAdmins, notifyDepartmentOfficers } from '../services/noti
 import { clearSettingsCache, getSettings, updateSettings } from '../services/settings';
 import { storageMode } from '../services/storage';
 import { POPULATE_COMPLAINT, reloadComplaintDetail } from '../services/loader';
+import { Locality } from '../models/Locality';
+import { FeedbackReview } from '../models/FeedbackReview';
+import { ResidenceVerification } from '../models/ResidenceVerification';
+import { VerificationCycle } from '../models/VerificationCycle';
+import { listActiveLocalities, serializeLocality } from '../services/localities';
+import { reviewResidenceRequest } from '../services/residenceVerification';
+import { invalidateVote, expireVerificationCycles } from '../services/verification';
 
 const router = Router();
 router.use(requireAuth, requireRole('admin'));
@@ -907,6 +914,7 @@ router.get(
         decidedByName: e.decidedBy?.name || null,
         decidedAt: e.decidedAt || null,
         createdAt: e.createdAt,
+        source: e.source || 'citizen',
         requestedBy: e.requestedBy ? { name: e.requestedBy.name, email: e.requestedBy.email } : null,
         complaint: e.complaint
           ? { id: String(e.complaint._id), complaintId: e.complaint.complaintId, title: e.complaint.title, status: e.complaint.status, priority: e.complaint.priority, isDemo: e.complaint.isDemo }
@@ -942,7 +950,24 @@ router.patch(
     let newStatus = complaint.status;
 
     if (escalation.status === 'pending' && complaint.status === 'escalated') {
-      if (input.decision === 'accepted') {
+      if (escalation.source === 'system') {
+        if (input.decision === 'accepted') {
+          complaint.cycleLimitOverride = true;
+          await applyTransition(complaint, {
+            to: 'reopened',
+            action: 'cycle_limit_override',
+            actor,
+            note: `Administrator accepted the cycle-limit escalation and allowed another repair cycle. ${input.note}`,
+          });
+        } else {
+          await applyTransition(complaint, {
+            to: 'reopened',
+            action: 'cycle_limit_kept',
+            actor,
+            note: `Administrator kept the verification cycle limit. Another submission for verification will be escalated for review. ${input.note}`,
+          });
+        }
+      } else if (input.decision === 'accepted') {
         await applyTransition(complaint, {
           to: 'reopened',
           action: 'escalation_accepted',
@@ -966,17 +991,19 @@ router.patch(
     escalation.decidedAt = new Date();
     await escalation.save();
 
-    await notify({
-      userId: escalation.requestedBy,
-      type: 'escalation_update',
-      title: `Escalation ${input.decision}: ${complaint.complaintId}`,
-      message:
-        input.decision === 'accepted'
-          ? `Your escalation for "${complaint.title}" was accepted. The complaint was sent back to the department. Note: ${input.note}`
-          : `Your escalation for "${complaint.title}" was rejected. The complaint has been reopened for further action. Note: ${input.note}`,
-      complaint: complaint._id,
-      link,
-    });
+    if (escalation.requestedBy) {
+      await notify({
+        userId: escalation.requestedBy,
+        type: 'escalation_update',
+        title: `Escalation ${input.decision}: ${complaint.complaintId}`,
+        message:
+          input.decision === 'accepted'
+            ? `Your escalation for "${complaint.title}" was accepted. The complaint was sent back to the department. Note: ${input.note}`
+            : `Your escalation for "${complaint.title}" was rejected. The complaint has been reopened for further action. Note: ${input.note}`,
+        complaint: complaint._id,
+        link,
+      });
+    }
     if (input.decision === 'accepted') {
       await notifyDepartmentOfficers(complaint.department, {
         type: 'escalation_accepted',
@@ -1205,6 +1232,369 @@ router.get(
 );
 
 // ---------------------------------------------------------------------------
+// Localities
+// ---------------------------------------------------------------------------
+
+const localitySchemaInput = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters.').max(120),
+  district: z.string().trim().max(120).optional().default(''),
+  state: z.string().trim().max(120).optional().default(''),
+  pincodes: z.union([z.array(z.string()), z.string()]).optional().default([]),
+  center: z
+    .object({ lat: z.coerce.number().min(-90).max(90), lng: z.coerce.number().min(-180).max(180) })
+    .optional(),
+  boundary: z.any().optional(),
+  isActive: z.boolean().optional(),
+  isDemo: z.boolean().optional(),
+});
+
+function normalizePincodes(value: unknown): string[] {
+  const arr = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
+  return Array.from(new Set(arr.map((p) => String(p).trim()).filter(Boolean))).slice(0, 20);
+}
+
+router.get(
+  '/localities',
+  asyncHandler(async (req, res) => {
+    const filter: Record<string, any> = {};
+    if (req.query.includeInactive !== 'true') filter.isActive = true;
+    if (req.query.q && typeof req.query.q === 'string' && req.query.q.trim()) {
+      const rx = new RegExp(escapeRegex(req.query.q.trim()), 'i');
+      filter.$or = [{ name: rx }, { district: rx }, { state: rx }];
+    }
+    const [localities, userCounts, complaintCounts] = await Promise.all([
+      Locality.find(filter).sort({ name: 1 }).limit(500).lean(),
+      User.aggregate([{ $match: { 'address.localityId': { $ne: null } } }, { $group: { _id: '$address.localityId', count: { $sum: 1 } } }]),
+      Complaint.aggregate([{ $match: { 'location.localityId': { $ne: null } } }, { $group: { _id: '$location.localityId', count: { $sum: 1 } } }]),
+    ]);
+    const um = new Map(userCounts.map((r: any) => [String(r._id), r.count]));
+    const cm = new Map(complaintCounts.map((r: any) => [String(r._id), r.count]));
+    res.json({
+      localities: (localities as any[]).map((l) => ({
+        ...serializeLocality(l),
+        userCount: um.get(String(l._id)) || 0,
+        complaintCount: cm.get(String(l._id)) || 0,
+      })),
+    });
+  })
+);
+
+router.post(
+  '/localities',
+  asyncHandler(async (req, res) => {
+    const admin = req.user!;
+    const input = parseWith(localitySchemaInput, req.body);
+    const duplicate = await Locality.findOne({ name: input.name, district: input.district, state: input.state }).lean();
+    if (duplicate) throw new ApiError(409, 'A locality with this name, district and state already exists.', 'DUPLICATE');
+    const doc = await Locality.create({
+      name: input.name,
+      district: input.district,
+      state: input.state,
+      pincodes: normalizePincodes(input.pincodes),
+      center: input.center ? { type: 'Point', coordinates: [input.center.lng, input.center.lat] } : { type: 'Point', coordinates: [0, 0] },
+      boundary: input.boundary || null,
+      isActive: input.isActive !== false,
+      isDemo: Boolean(input.isDemo),
+    });
+    await logAudit({ req, actor: admin, action: 'locality.created', entityType: 'Locality', entityId: String(doc._id), details: { name: doc.name } });
+    res.status(201).json({ locality: serializeLocality(doc) });
+  })
+);
+
+router.patch(
+  '/localities/:id',
+  asyncHandler(async (req, res) => {
+    const admin = req.user!;
+    if (!isValidObjectId(req.params.id)) throw new ApiError(404, 'Locality not found.');
+    const input = parseWith(localitySchemaInput.partial(), req.body);
+    const doc = await Locality.findById(req.params.id);
+    if (!doc) throw new ApiError(404, 'Locality not found.', 'NOT_FOUND');
+    if (input.name !== undefined) doc.name = input.name;
+    if (input.district !== undefined) doc.district = input.district;
+    if (input.state !== undefined) doc.state = input.state;
+    if (input.pincodes !== undefined) doc.pincodes = normalizePincodes(input.pincodes);
+    if (input.center !== undefined) doc.center = { type: 'Point', coordinates: [input.center.lng, input.center.lat] } as any;
+    if (input.boundary !== undefined) doc.boundary = input.boundary || null;
+    if (input.isActive !== undefined) doc.isActive = input.isActive;
+    if (input.isDemo !== undefined) doc.isDemo = Boolean(input.isDemo);
+    await doc.save();
+    await logAudit({ req, actor: admin, action: 'locality.updated', entityType: 'Locality', entityId: String(doc._id), details: { name: doc.name, isActive: doc.isActive } });
+    res.json({ locality: serializeLocality(doc) });
+  })
+);
+
+// Deletion is always a deactivation. Existing complaints and users keep their locality reference.
+router.delete(
+  '/localities/:id',
+  asyncHandler(async (req, res) => {
+    const admin = req.user!;
+    if (!isValidObjectId(req.params.id)) throw new ApiError(404, 'Locality not found.');
+    const doc = await Locality.findById(req.params.id);
+    if (!doc) throw new ApiError(404, 'Locality not found.', 'NOT_FOUND');
+    doc.isActive = false;
+    await doc.save();
+    await logAudit({ req, actor: admin, action: 'locality.deactivated', entityType: 'Locality', entityId: String(doc._id), details: { name: doc.name } });
+    res.json({ message: 'Locality deactivated. Historical records keep their locality reference.' });
+  })
+);
+
+// ---------------------------------------------------------------------------
+// Admin-assisted residence checks
+// ---------------------------------------------------------------------------
+
+router.get(
+  '/residence-verifications',
+  asyncHandler(async (req, res) => {
+    const { page, limit, skip } = parsePagination(req.query as Record<string, any>, 15, 100);
+    const filter: Record<string, any> = {};
+    if (req.query.status && ['pending', 'verified', 'rejected'].includes(String(req.query.status))) filter.status = req.query.status;
+    const [items, total] = await Promise.all([
+      ResidenceVerification.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .populate('user', 'name email address residenceStatus')
+        .populate('reviewedBy', 'name')
+        .lean(),
+      ResidenceVerification.countDocuments(filter),
+    ]);
+    res.json({
+      items: (items as any[]).map((r) => ({
+        id: String(r._id),
+        status: r.status,
+        note: r.note || '',
+        decisionNote: r.decisionNote || '',
+        requestedAt: r.requestedAt || r.createdAt,
+        reviewedAt: r.reviewedAt || null,
+        reviewedByName: r.reviewedBy?.name || null,
+        user: r.user
+          ? {
+              id: String(r.user._id),
+              name: r.user.name,
+              email: r.user.email,
+              localityName: r.user.address?.area || '',
+              residenceStatus: r.user.residenceStatus || 'unverified',
+            }
+          : null,
+      })),
+      total,
+      page,
+      pages: Math.max(1, Math.ceil(total / limit)),
+      limit,
+    });
+  })
+);
+
+router.patch(
+  '/residence-verifications/:id',
+  asyncHandler(async (req, res) => {
+    const admin = req.user!;
+    if (!isValidObjectId(req.params.id)) throw new ApiError(404, 'Residence check not found.');
+    const input = parseWith(
+      z.object({
+        action: z.enum(['approve', 'reject', 'revoke']),
+        note: z.string().trim().min(3, 'Add a short note that explains your decision.').max(1000),
+      }),
+      req.body
+    );
+    const row = await reviewResidenceRequest(req.params.id, admin, input.action, input.note, req);
+    res.json({ message: `Residence check ${input.action === 'approve' ? 'approved' : input.action === 'reject' ? 'rejected' : 'revoked'}.`, request: row });
+  })
+);
+
+// ---------------------------------------------------------------------------
+// Citizen feedback reviews (separate from suspicious closure flags)
+// ---------------------------------------------------------------------------
+
+router.get(
+  '/feedback-reviews',
+  asyncHandler(async (req, res) => {
+    const { page, limit, skip } = parsePagination(req.query as Record<string, any>, 15, 100);
+    const filter: Record<string, any> = {};
+    if (req.query.status && ['pending', 'under_review', 'dismissed', 'reopened', 'confirmed'].includes(String(req.query.status))) filter.status = req.query.status;
+    if (req.query.type) filter.type = String(req.query.type);
+    const [items, total, pendingCount] = await Promise.all([
+      FeedbackReview.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .populate('complaint', 'complaintId title status verificationRound verifiedCount negativeCount negativeCycles verificationUnderReview isDemo')
+        .populate('citizen', 'name')
+        .populate('reviewedBy', 'name')
+        .lean(),
+      FeedbackReview.countDocuments(filter),
+      FeedbackReview.countDocuments({ status: { $in: ['pending', 'under_review'] } }),
+    ]);
+    res.json({
+      items: (items as any[]).map((r) => ({
+        id: String(r._id),
+        type: r.type,
+        status: r.status,
+        round: r.round,
+        comment: r.comment || '',
+        reviewNote: r.reviewNote || '',
+        reviewedByName: r.reviewedBy?.name || null,
+        reviewedAt: r.reviewedAt || null,
+        createdAt: r.createdAt,
+        citizenName: r.citizen?.name || '',
+        complaint: r.complaint
+          ? {
+              id: String(r.complaint._id),
+              complaintId: r.complaint.complaintId,
+              title: r.complaint.title,
+              status: r.complaint.status,
+              verificationRound: r.complaint.verificationRound,
+              verifiedCount: r.complaint.verifiedCount || 0,
+              negativeCount: r.complaint.negativeCount || 0,
+              negativeCycles: r.complaint.negativeCycles || 0,
+              verificationUnderReview: Boolean(r.complaint.verificationUnderReview),
+            }
+          : null,
+      })),
+      total,
+      page,
+      pages: Math.max(1, Math.ceil(total / limit)),
+      limit,
+      pendingCount,
+    });
+  })
+);
+
+router.patch(
+  '/feedback-reviews/:id',
+  asyncHandler(async (req, res) => {
+    const admin = req.user!;
+    if (!isValidObjectId(req.params.id)) throw new ApiError(404, 'Feedback review not found.');
+    const input = parseWith(
+      z.object({
+        action: z.enum(['reopen', 'dismiss', 'confirm']),
+        note: z.string().trim().min(3, 'Add a short note that explains your decision.').max(2000),
+      }),
+      req.body
+    );
+    const review = await FeedbackReview.findById(req.params.id);
+    if (!review) throw new ApiError(404, 'Feedback review not found.', 'NOT_FOUND');
+    if (!['pending', 'under_review'].includes(review.status)) {
+      throw new ApiError(409, 'This feedback review was already decided.', 'ALREADY_DECIDED');
+    }
+    const complaint = await Complaint.findById(review.complaint);
+    if (!complaint) throw new ApiError(404, 'Complaint not found.', 'NOT_FOUND');
+    const actor = { id: admin.id, name: admin.name, role: 'admin' as const };
+    const link = `/app/complaints/${complaint._id}`;
+    const now = new Date();
+    let newStatus = complaint.status;
+
+    if (input.action === 'dismiss') {
+      review.status = 'dismissed';
+      if (complaint.verificationUnderReview) {
+        complaint.verificationUnderReview = false;
+        await complaint.save();
+      }
+    } else if (input.action === 'confirm') {
+      // Confirmation records the review outcome only. Admins never set Citizen Verified directly.
+      review.status = 'confirmed';
+      await addHistory({
+        complaint: complaint._id,
+        from: complaint.status,
+        to: complaint.status,
+        action: 'admin_feedback_confirmed',
+        actor,
+        note: `Administrator confirmed the citizen feedback review: ${input.note}`,
+      });
+    } else {
+      // Reopen must use the normal state machine so lifecycle permissions are never bypassed.
+      if (!['awaiting_verification', 'escalated', 'marked_resolved'].includes(complaint.status)) {
+        throw new ApiError(409, `A complaint in status "${complaint.status}" cannot be reopened from feedback review.`, 'INVALID_TRANSITION');
+      }
+      const round = complaint.verificationRound || 1;
+      const openCycle = await VerificationCycle.findOne({ complaint: complaint._id, status: 'open' });
+      if (openCycle) {
+        const closedCycle = await VerificationCycle.findOneAndUpdate(
+          { _id: openCycle._id, status: 'open' },
+          { $set: { status: 'closed', endedAt: now, outcome: 'reopened', closeReason: 'admin_review_reopen', closedBy: admin.id } },
+          { new: true }
+        );
+        void closedCycle;
+      }
+      complaint.reopenedAt = now;
+      complaint.verificationRound = round + 1;
+      complaint.verifiedCount = 0;
+      complaint.negativeCount = 0;
+      complaint.partialCount = 0;
+      complaint.verificationUnderReview = false;
+      complaint.rejectionCount = (complaint.rejectionCount || 0) + 1;
+      complaint.reopenCount = (complaint.reopenCount || 0) + 1;
+      complaint.negativeCycles = (complaint.negativeCycles || 0) + 1;
+      await complaint.save();
+      // Use the state machine for the status change.
+      await applyTransition(complaint, {
+        to: 'reopened',
+        action: 'admin_review_reopened',
+        actor,
+        note: `Administrator reopened the complaint after citizen feedback review: ${input.note}`,
+      });
+      newStatus = complaint.status;
+      review.status = 'reopened';
+      await notifyDepartmentOfficers(complaint.department, {
+        type: 'complaint_reopened',
+        title: `Complaint reopened by admin: ${complaint.complaintId}`,
+        message: `An administrator reopened "${complaint.title}" after a citizen feedback review. Note: ${input.note}`,
+        complaint: complaint._id,
+        link,
+      });
+    }
+
+    review.reviewNote = input.note;
+    review.reviewedBy = new Types.ObjectId(admin.id);
+    review.reviewedAt = now;
+    await review.save();
+
+    await notify({
+      userId: complaint.citizen,
+      type: 'feedback_review_update',
+      title: `Feedback review updated: ${complaint.complaintId}`,
+      message: `An administrator reviewed citizen feedback on "${complaint.title}" (${input.action}). Note: ${input.note}`,
+      complaint: complaint._id,
+      link,
+    });
+    await logAudit({
+      req,
+      actor: admin,
+      action: 'feedback_review.decided',
+      entityType: 'FeedbackReview',
+      entityId: String(review._id),
+      details: { complaintId: complaint.complaintId, action: input.action, note: input.note, newStatus },
+    });
+    res.json({ message: 'Feedback review recorded.', review, complaintStatus: complaint.status });
+  })
+);
+
+// Admin vote invalidation (keeps the vote record, recalculates counts).
+router.post(
+  '/verifications/:id/invalidate',
+  asyncHandler(async (req, res) => {
+    const admin = req.user!;
+    if (!isValidObjectId(req.params.id)) throw new ApiError(404, 'Verification response not found.');
+    const input = parseWith(
+      z.object({ reason: z.string().trim().min(3, 'Add a reason for invalidating this response.').max(500) }),
+      req.body
+    );
+    const result = await invalidateVote(req.params.id, admin, input.reason, req);
+    res.json({ message: 'Verification response invalidated. The record was kept for audit.', counts: result.counts });
+  })
+);
+
+// Runs expired verification cycle handling on demand (useful for operations and tests).
+router.post(
+  '/verification-cycles/expire',
+  asyncHandler(async (req, res) => {
+    const result = await expireVerificationCycles();
+    await logAudit({ req, actor: req.user!, action: 'verification.expire_cycles', entityType: 'VerificationCycle', entityId: 'all', details: result });
+    res.json({ message: 'Expired verification cycles processed.', ...result });
+  })
+);
+
+// ---------------------------------------------------------------------------
 // Settings
 // ---------------------------------------------------------------------------
 
@@ -1229,6 +1619,14 @@ router.get(
 
 const settingsSchema = z.object({
   verificationQuorum: z.coerce.number().int('Use a whole number.').min(1, 'Minimum 1.').max(10, 'Maximum 10.'),
+  negativeDisputeThreshold: z.coerce.number().int('Use a whole number.').min(1, 'Minimum 1.').max(10, 'Maximum 10.'),
+  negativeOutcomePolicy: z.enum(['reopen', 'admin_review']),
+  verificationEligibility: z.enum(['registered', 'verified']),
+  maxVerificationCycles: z.coerce.number().int().min(1).max(10),
+  verificationWindowHours: z.coerce.number().int().min(0).max(720),
+  minVoterAccountAgeHours: z.coerce.number().int().min(0).max(720),
+  maxVotesPerDayPerCitizen: z.coerce.number().int().min(0).max(1000),
+  voteBurstThreshold: z.coerce.number().int().min(0).max(1000),
   suspiciousFastResolveHours: z.coerce.number().min(0.25, 'Minimum 0.25 hours.').max(720, 'Maximum 720 hours.'),
   suspiciousRepeatThreshold: z.coerce.number().int().min(1).max(50),
   suspiciousReopenThreshold: z.coerce.number().int().min(1).max(20),

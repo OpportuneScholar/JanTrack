@@ -64,8 +64,9 @@ describe('Complaint lifecycle with complainant verification', () => {
     expect(submit.status).toBe(200);
     expect(submit.body.complaint.status).toBe('awaiting_verification');
 
-    // 7. Another citizen cannot verify. The complainant verifies once → Citizen Verified.
-    const { agent: other } = await freshCitizen('Other Citizen', 'other-voter');
+    // 7. A citizen from another locality cannot verify (P1-T2 locality rule).
+    // The complainant verifies once → Citizen Verified.
+    const { agent: other } = await freshCitizen('Other Citizen', 'other-voter', 'Koramangala');
     const otherVote = await other.post(`/api/complaints/${id}/verify`).send({ decision: 'verified' });
     expect(otherVote.status).toBe(403);
 
@@ -91,7 +92,9 @@ describe('Complaint lifecycle with complainant verification', () => {
     );
   });
 
-  it('shows only the complainant their repair in the verification queue', async () => {
+  // P1-T1 deliberately changes the queue: eligible citizens in the same locality
+  // can now see awaiting repairs and vote toward the quorum.
+  it('shows awaiting repairs to eligible citizens in the same locality', async () => {
     const owner = await freshCitizen('Queue Owner', 'q-owner');
     const officer = await loginAs(OFFICER.email, OFFICER.password);
     const complaint = await createComplaint(owner.agent, { title: 'Third pothole on the service road' });
@@ -106,16 +109,23 @@ describe('Complaint lifecycle with complainant verification', () => {
     expect(ownerQueue.body.verificationRequired).toBe(1);
     expect(ownerQueue.body.items.some((c: any) => c.id === complaint.id)).toBe(true);
 
-    // A neighbour in the same area does not get it in their queue.
+    // An eligible neighbour in the same locality sees the repair in their queue.
     const neighbour = await freshCitizen('Queue Neighbour', 'q-neighbour', 'Indiranagar');
     const neighbourQueue = await neighbour.agent.get('/api/complaints/verification-queue');
-    expect(neighbourQueue.body.items.some((c: any) => c.id === complaint.id)).toBe(false);
+    expect(neighbourQueue.body.items.some((c: any) => c.id === complaint.id)).toBe(true);
 
-    // After the complainant verifies, it leaves the queue.
+    // A citizen from another locality does not see it.
+    const outsider = await freshCitizen('Queue Outsider', 'q-outsider', 'Koramangala');
+    const outsiderQueue = await outsider.agent.get('/api/complaints/verification-queue');
+    expect(outsiderQueue.body.items.some((c: any) => c.id === complaint.id)).toBe(false);
+
+    // After the complainant verifies, it leaves the queue for everyone.
     const vote = await owner.agent.post(`/api/complaints/${complaint.id}/verify`).send({ decision: 'verified' });
     expect(vote.status).toBe(200);
     expect(vote.body.complaint.status).toBe('citizen_verified');
     const queueAfter = await owner.agent.get('/api/complaints/verification-queue');
     expect(queueAfter.body.items.some((c: any) => c.id === complaint.id)).toBe(false);
+    const neighbourAfter = await neighbour.agent.get('/api/complaints/verification-queue');
+    expect(neighbourAfter.body.items.some((c: any) => c.id === complaint.id)).toBe(false);
   });
 });

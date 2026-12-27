@@ -1,12 +1,15 @@
 import { HydratedDocument, Schema, Types, model } from 'mongoose';
 import type { Role } from '../utils/constants';
 
+export type ResidenceStatus = 'unverified' | 'pending' | 'verified' | 'rejected';
+
 export interface IAddress {
   line?: string;
   area?: string;
   district?: string;
   state?: string;
   pincode?: string;
+  localityId?: Types.ObjectId | null;
 }
 
 export interface IUser {
@@ -21,6 +24,8 @@ export interface IUser {
   address?: IAddress;
   isActive: boolean;
   isDemo: boolean;
+  mustChangePassword: boolean;
+  residenceStatus: ResidenceStatus;
   lastLoginAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -35,6 +40,7 @@ const addressSchema = new Schema<IAddress>(
     district: { type: String, trim: true, maxlength: 120 },
     state: { type: String, trim: true, maxlength: 120 },
     pincode: { type: String, trim: true, maxlength: 12 },
+    localityId: { type: Schema.Types.ObjectId, ref: 'Locality', default: null },
   },
   { _id: false }
 );
@@ -51,12 +57,19 @@ const userSchema = new Schema<IUser>(
     address: { type: addressSchema, default: {} },
     isActive: { type: Boolean, default: true },
     isDemo: { type: Boolean, default: false },
+    mustChangePassword: { type: Boolean, default: false },
+    residenceStatus: {
+      type: String,
+      enum: ['unverified', 'pending', 'verified', 'rejected'],
+      default: 'unverified',
+    },
     lastLoginAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
 
 userSchema.index({ role: 1, department: 1, isActive: 1 });
+userSchema.index({ 'address.localityId': 1, role: 1, isActive: 1 });
 
 export const User = model<IUser>('User', userSchema);
 
@@ -78,6 +91,8 @@ export function publicUser(u: IUser | UserDoc | Record<string, any>) {
     address: u.address || {},
     isActive: u.isActive,
     isDemo: Boolean(u.isDemo),
+    mustChangePassword: Boolean(u.mustChangePassword),
+    residenceStatus: u.residenceStatus || 'unverified',
     lastLoginAt: u.lastLoginAt || null,
     createdAt: u.createdAt,
   };

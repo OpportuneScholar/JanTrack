@@ -18,7 +18,9 @@ import {
 } from '../utils/constants';
 import { addHistory, applyTransition, assertStatus, evaluateSuspiciousClosure, idOf, serializePublicComplaint } from '../services/complaints';
 import { logAudit } from '../services/audit';
-import { notify, notifyDepartmentOfficers, notifyRole } from '../services/notifications';
+import { notify, notifyDepartmentOfficers } from '../services/notifications';
+import { notifyEligibleVerifiers, startVerificationCycle } from '../services/verification';
+import { VerificationCycle } from '../models/VerificationCycle';
 import { getSettings } from '../services/settings';
 import { saveImages } from '../services/storage';
 import { POPULATE_COMPLAINT, reloadComplaintDetail } from '../services/loader';
@@ -547,6 +549,10 @@ router.post(
     const input = parseWith(noteSchema, req.body);
     const complaint = await loadOfficerComplaint(req.params.id, user.id, department);
     assertStatus(complaint, 'marked_resolved', 'Only completed work can be submitted for citizen verification.');
+    const openCycle = await VerificationCycle.exists({ complaint: complaint._id, status: 'open' });
+    if (openCycle) {
+      throw new ApiError(409, 'A verification cycle is already open for this complaint.', 'CYCLE_ALREADY_OPEN');
+    }
     const note = input.note.trim();
     await applyTransition(complaint, {
       to: 'awaiting_verification',
@@ -554,20 +560,17 @@ router.post(
       actor: { id: user.id, name: user.name, role: 'officer' },
       note: note || 'Work submitted for citizen verification.',
     });
+    // Verification cycle starts exactly when the repair is submitted for verification.
+    const cycle = await startVerificationCycle(complaint);
     // Accountability check: flags go to administrators for human review. A flag is not proof of misconduct.
     const flag = await evaluateSuspiciousClosure(complaint);
-    await notifyRole('citizen', {
-      type: 'verification_requested',
-      title: `Repair ready to verify: ${complaint.complaintId}`,
-      message: `A repair for "${complaint.title}" is ready for verification by the citizen who filed it. Open it to verify or reject the work.`,
-      complaint: complaint._id,
-      link: `/app/complaints/${complaint._id}`,
-    });
-    await logAudit({ req, actor: user, action: 'complaint.submitted_for_verification', entityType: 'Complaint', entityId: String(complaint._id), details: { complaintId: complaint.complaintId, reviewFlagCreated: Boolean(flag), riskLevel: flag?.riskLevel } });
+    // Notify only eligible verifiers (quorum 1: complainant only).
+    await notifyEligibleVerifiers(complaint, cycle.round);
+    await logAudit({ req, actor: user, action: 'complaint.submitted_for_verification', entityType: 'Complaint', entityId: String(complaint._id), details: { complaintId: complaint.complaintId, round: cycle.round, reviewFlagCreated: Boolean(flag), riskLevel: flag?.riskLevel } });
     res.json({
       message: flag
         ? 'Submitted for citizen verification. The closure was flagged for administrator review because some evidence or timing checks were not met.'
-        : 'Submitted for citizen verification. Eligible citizens were notified.',
+        : 'Submitted for citizen verification. Eligible citizens in the locality were notified.',
       complaint: await reloadComplaintDetail(String(complaint._id), user),
     });
   })

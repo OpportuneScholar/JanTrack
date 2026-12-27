@@ -45,6 +45,8 @@ import AdminSuspicious from './pages/admin/AdminSuspicious';
 import AdminEscalations from './pages/admin/AdminEscalations';
 import AdminAnalytics from './pages/admin/AdminAnalytics';
 import AdminSettings from './pages/admin/AdminSettings';
+import AdminLocalities from './pages/admin/AdminLocalities';
+import AdminFeedbackReviews from './pages/admin/AdminFeedbackReviews';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -272,6 +274,22 @@ export default function App() {
           element={
             <RequireRole roles={['admin']}>
               <AdminSettings />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="admin/localities"
+          element={
+            <RequireRole roles={['admin']}>
+              <AdminLocalities />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="admin/feedback-reviews"
+          element={
+            <RequireRole roles={['admin']}>
+              <AdminFeedbackReviews />
             </RequireRole>
           }
         />

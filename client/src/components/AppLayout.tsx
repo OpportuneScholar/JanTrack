@@ -59,6 +59,8 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { to: '/app/admin/sla', label: 'SLA Deadlines', icon: Timer },
     { to: '/app/admin/suspicious', label: 'Suspicious Closures', icon: FileWarning },
     { to: '/app/admin/escalations', label: 'Escalations', icon: ShieldAlert },
+    { to: '/app/admin/feedback-reviews', label: 'Feedback Reviews', icon: BadgeCheck },
+    { to: '/app/admin/localities', label: 'Localities', icon: MapPin },
     { to: '/app/admin/analytics', label: 'Analytics', icon: BarChart3 },
     { to: '/app/admin/settings', label: 'System Settings', icon: Settings },
   ],

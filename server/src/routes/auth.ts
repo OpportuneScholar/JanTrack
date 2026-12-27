@@ -7,6 +7,9 @@ import { requireAuth, setAuthCookie, clearAuthCookie, signToken } from '../middl
 import { ApiError, asyncHandler } from '../utils/errors';
 import { parseWith } from '../utils/validate';
 import { logAudit } from '../services/audit';
+import { isDemoAccountBlocked } from '../middleware/demoGuard';
+import { resolveLocalityInput } from '../services/localities';
+import { getResidenceStatus, requestResidenceCheck } from '../services/residenceVerification';
 
 const router = Router();
 
@@ -15,7 +18,8 @@ const registerSchema = z.object({
   email: z.string().trim().toLowerCase().email('Enter a valid email address.').max(120),
   password: z.string().min(8, 'Password must be at least 8 characters.').max(100),
   phone: z.string().trim().max(20).optional().or(z.literal('')),
-  area: z.string().trim().min(2, 'Enter your area or locality.').max(120, 'Area name is too long.'),
+  localityId: z.string().trim().optional().or(z.literal('')),
+  area: z.string().trim().max(120).optional().or(z.literal('')),
   district: z.string().trim().max(120).optional().or(z.literal('')),
   state: z.string().trim().max(120).optional().or(z.literal('')),
   pincode: z.string().trim().max(12).optional().or(z.literal('')),
@@ -33,6 +37,7 @@ const profileSchema = z.object({
     .object({
       line: z.string().trim().max(200).optional().default(''),
       area: z.string().trim().max(120).optional().default(''),
+      localityId: z.string().trim().optional().or(z.literal('')),
       district: z.string().trim().max(120).optional().default(''),
       state: z.string().trim().max(120).optional().default(''),
       pincode: z.string().trim().max(12).optional().default(''),
@@ -59,6 +64,9 @@ router.post(
     if (existing) {
       throw new ApiError(409, 'An account with this email already exists. Try logging in instead.', 'EMAIL_TAKEN');
     }
+    // Citizens must select a valid, active locality. Free text is only accepted
+    // as a compatibility bridge when it exactly matches an active locality name.
+    const locality = await resolveLocalityInput({ localityId: data.localityId, area: data.area });
     const passwordHash = await bcrypt.hash(data.password, 10);
     // Self-registration always creates a CITIZEN account. Officer and admin accounts are created by an administrator.
     const user = await User.create({
@@ -68,11 +76,13 @@ router.post(
       role: 'citizen',
       phone: data.phone || undefined,
       address: {
-        area: data.area,
-        district: data.district || undefined,
-        state: data.state || undefined,
-        pincode: data.pincode || undefined,
+        localityId: locality._id,
+        area: locality.name,
+        district: data.district || locality.district || undefined,
+        state: data.state || locality.state || undefined,
+        pincode: data.pincode || (locality.pincodes && locality.pincodes[0]) || undefined,
       },
+      residenceStatus: 'unverified',
       isActive: true,
       isDemo: false,
     });
@@ -82,7 +92,7 @@ router.post(
       user: user._id,
       type: 'welcome',
       title: 'Welcome to JanTrack',
-      message: 'Report a public problem, track progress, and help verify repairs in your city.',
+      message: 'Report a public problem, track progress, and help verify repairs in your locality.',
       link: '/app/citizen/submit',
     });
     await logAudit({ req, actor: { id: String(user._id), role: 'citizen' }, action: 'auth.register', entityType: 'User', entityId: String(user._id) });
@@ -96,6 +106,10 @@ router.post(
     const data = parseWith(loginSchema, req.body);
     const user = await User.findOne({ email: data.email }).select('+passwordHash');
     if (!user || !user.isActive) {
+      throw new ApiError(401, 'Invalid email or password.', 'INVALID_CREDENTIALS');
+    }
+    // Use the same neutral error as a wrong password so demo access cannot be probed.
+    if (isDemoAccountBlocked(user)) {
       throw new ApiError(401, 'Invalid email or password.', 'INVALID_CREDENTIALS');
     }
     const ok = await bcrypt.compare(data.password, user.passwordHash);
@@ -129,8 +143,28 @@ router.patch(
   requireAuth,
   asyncHandler(async (req, res) => {
     const data = parseWith(profileSchema, req.body);
+    const existing = await User.findById(req.user!.id);
+    if (!existing) throw new ApiError(404, 'User not found.');
     const update: Record<string, unknown> = { name: data.name, phone: data.phone || undefined };
-    if (data.address) update.address = data.address;
+    const currentAddress = existing.address || {};
+    const address: Record<string, unknown> = {
+      line: data.address?.line ?? currentAddress.line,
+      district: data.address?.district || currentAddress.district,
+      state: data.address?.state || currentAddress.state,
+      pincode: data.address?.pincode || currentAddress.pincode,
+      // Keep the locality snapshot unless a valid localityId is supplied.
+      area: currentAddress.area,
+      localityId: currentAddress.localityId || null,
+    };
+    if (data.address?.localityId) {
+      const locality = await resolveLocalityInput({ localityId: data.address.localityId });
+      address.localityId = locality._id;
+      address.area = locality.name;
+      address.district = data.address.district || locality.district || address.district;
+      address.state = data.address.state || locality.state || address.state;
+      address.pincode = data.address.pincode || (locality.pincodes && locality.pincodes[0]) || address.pincode;
+    }
+    if (data.address) update.address = address;
     await User.findByIdAndUpdate(req.user!.id, { $set: update }, { runValidators: true });
     await logAudit({ req, actor: req.user, action: 'auth.profile_updated', entityType: 'User', entityId: req.user!.id });
     res.json({ user: await loadPopulatedUser(req.user!.id) });
@@ -147,9 +181,31 @@ router.post(
     const ok = await bcrypt.compare(data.currentPassword, user.passwordHash);
     if (!ok) throw new ApiError(400, 'Your current password is not correct.', 'WRONG_PASSWORD');
     user.passwordHash = await bcrypt.hash(data.newPassword, 10);
+    user.mustChangePassword = false;
     await user.save();
     await logAudit({ req, actor: req.user, action: 'auth.password_changed', entityType: 'User', entityId: req.user!.id });
     res.json({ message: 'Password changed successfully.' });
+  })
+);
+
+router.get(
+  '/residence',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    res.json(await getResidenceStatus(req.user!.id));
+  })
+);
+
+router.post(
+  '/residence/request',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const note = typeof req.body?.note === 'string' ? req.body.note : undefined;
+    const row = await requestResidenceCheck(req.user!.id, note);
+    res.status(201).json({
+      message: 'Residence check requested. An administrator will review it using the offline pilot process.',
+      request: { id: String(row._id), status: row.status },
+    });
   })
 );
 

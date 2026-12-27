@@ -37,6 +37,7 @@ export interface IComplaintLocation {
   pincode?: string;
   accuracy?: number;
   source?: 'gps' | 'map' | 'search' | 'manual' | 'demo';
+  localityId?: Types.ObjectId | null;
 }
 
 export interface IComplaint {
@@ -68,6 +69,11 @@ export interface IComplaint {
   rejectedCount: number;
   reopenCount: number;
   rejectionCount: number;
+  negativeCount: number;
+  partialCount: number;
+  negativeCycles: number;
+  verificationUnderReview: boolean;
+  cycleLimitOverride: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -119,6 +125,7 @@ const locationSchema = new Schema<IComplaintLocation>(
     pincode: String,
     accuracy: Number,
     source: { type: String, enum: ['gps', 'map', 'search', 'manual', 'demo'], default: 'map' },
+    localityId: { type: Schema.Types.ObjectId, ref: 'Locality', default: null },
   },
   { _id: false }
 );
@@ -167,6 +174,11 @@ const complaintSchema = new Schema<IComplaint>(
     rejectedCount: { type: Number, default: 0 },
     reopenCount: { type: Number, default: 0 },
     rejectionCount: { type: Number, default: 0 },
+    negativeCount: { type: Number, default: 0 },
+    partialCount: { type: Number, default: 0 },
+    negativeCycles: { type: Number, default: 0 },
+    verificationUnderReview: { type: Boolean, default: false },
+    cycleLimitOverride: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
@@ -178,5 +190,6 @@ complaintSchema.index({ assignedOfficer: 1, status: 1 });
 complaintSchema.index({ category: 1 });
 complaintSchema.index({ slaDueAt: 1 });
 complaintSchema.index({ department: 1, createdAt: -1 });
+complaintSchema.index({ status: 1, 'location.localityId': 1, verificationSubmittedAt: -1 });
 
 export const Complaint = model<IComplaint>('Complaint', complaintSchema);

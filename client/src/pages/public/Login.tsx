@@ -1,8 +1,8 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { KeyRound, LogIn } from 'lucide-react';
 import { useAuth, homeForRole } from '../../lib/auth';
-import { ApiError } from '../../lib/api';
+import { ApiError, get } from '../../lib/api';
 import { Alert, Button, Card, Field, Input } from '../../components/ui';
 
 const DEMO_ACCOUNTS = [
@@ -19,6 +19,13 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(false);
+
+  useEffect(() => {
+    get<{ demoAccountsEnabled?: boolean }>('/meta/status-options')
+      .then((data) => setDemoEnabled(Boolean(data.demoAccountsEnabled)))
+      .catch(() => setDemoEnabled(false));
+  }, []);
 
   if (user) return <Navigate to={homeForRole(user.role)} replace />;
 
@@ -86,6 +93,7 @@ export default function Login() {
         </Card>
       </div>
 
+      {demoEnabled && (
       <div>
         <Card className="border-brand-200 bg-brand-50/40">
           <div className="p-5">
@@ -128,6 +136,7 @@ export default function Login() {
           </div>
         </Card>
       </div>
+      )}
     </div>
   );
 }

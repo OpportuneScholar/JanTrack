@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { KeyRound, MapPin, Save, ShieldCheck } from 'lucide-react';
-import { patch, post } from '../../lib/api';
+import { KeyRound, MapPin, Save, Search, ShieldCheck } from 'lucide-react';
+import { get, patch, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
 import { Alert, Button, Card, CardHeader, Field, Input, PageHeader } from '../../components/ui';
@@ -9,7 +9,9 @@ export default function Settings() {
   const { user, refresh } = useAuth();
   const toast = useToast();
 
-  const [address, setAddress] = useState({ line: '', area: '', district: '', state: '', pincode: '' });
+  const [address, setAddress] = useState({ line: '', area: '', localityId: '', district: '', state: '', pincode: '' });
+  const [localities, setLocalities] = useState<any[]>([]);
+  const [localityQuery, setLocalityQuery] = useState('');
   const [profile, setProfile] = useState({ name: '', phone: '' });
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -19,11 +21,16 @@ export default function Settings() {
   const [savingPw, setSavingPw] = useState(false);
 
   useEffect(() => {
+    get('/meta/localities').then((d) => setLocalities(d.localities || [])).catch(() => setLocalities([]));
+  }, []);
+
+  useEffect(() => {
     if (!user) return;
     setProfile({ name: user.name || '', phone: user.phone || '' });
     setAddress({
       line: user.address?.line || '',
       area: user.address?.area || '',
+      localityId: user.address?.localityId || '',
       district: user.address?.district || '',
       state: user.address?.state || '',
       pincode: user.address?.pincode || '',
@@ -45,6 +52,7 @@ export default function Settings() {
         address: {
           line: address.line.trim(),
           area: address.area.trim(),
+          localityId: address.localityId || undefined,
           district: address.district.trim(),
           state: address.state.trim(),
           pincode: address.pincode.trim(),
@@ -108,8 +116,43 @@ export default function Settings() {
             <Field label="Address line" htmlFor="set-line">
               <Input id="set-line" placeholder="House / street / landmark" value={address.line} onChange={(e) => setAddress((a) => ({ ...a, line: e.target.value }))} />
             </Field>
+            <div className="space-y-2">
+              <Field label="Locality" htmlFor="set-locality" hint="Changing locality updates which complaints you can see and verify. Free-text area edits do not grant access to another locality.">
+                <div className="space-y-2">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <Input id="set-locality-search" placeholder="Search locality" value={localityQuery} onChange={(e) => setLocalityQuery(e.target.value)} className="pl-9" />
+                  </div>
+                  <select
+                    id="set-locality"
+                    value={address.localityId}
+                    onChange={(e) => {
+                      const loc = localities.find((l) => l.id === e.target.value);
+                      setAddress((a) => ({
+                        ...a,
+                        localityId: e.target.value,
+                        area: loc?.name || a.area,
+                        district: loc?.district || a.district,
+                        state: loc?.state || a.state,
+                        pincode: (loc?.pincodes && loc.pincodes[0]) || a.pincode,
+                      }));
+                    }}
+                    className="jt-input"
+                  >
+                    <option value="">Keep current locality</option>
+                    {localities
+                      .filter((l) => !localityQuery.trim() || `${l.name} ${l.district} ${l.state}`.toLowerCase().includes(localityQuery.trim().toLowerCase()))
+                      .map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name}{l.district ? ` — ${l.district}` : ''}{l.state ? `, ${l.state}` : ''}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </Field>
+            </div>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label="Area" htmlFor="set-area">
+              <Field label="Area (snapshot)" htmlFor="set-area">
                 <Input id="set-area" value={address.area} onChange={(e) => setAddress((a) => ({ ...a, area: e.target.value }))} />
               </Field>
               <Field label="District / city" htmlFor="set-district">

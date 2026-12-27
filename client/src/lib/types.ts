@@ -9,6 +9,7 @@ export interface DepartmentRef {
 export interface Address {
   line?: string;
   area?: string;
+  localityId?: string;
   district?: string;
   state?: string;
   pincode?: string;
@@ -25,6 +26,8 @@ export interface User {
   address?: Address;
   isActive: boolean;
   isDemo: boolean;
+  mustChangePassword?: boolean;
+  residenceStatus?: string;
   lastLoginAt?: string | null;
   createdAt?: string;
 }
@@ -77,7 +80,7 @@ export interface TimelineEvent {
 export interface VerificationVote {
   id: string;
   displayName: string;
-  decision: 'verified' | 'rejected';
+  decision: 'verified' | 'partially_fixed' | 'not_fixed' | 'rejected';
   comment: string;
   isComplainant: boolean;
   round: number;

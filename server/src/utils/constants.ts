@@ -90,8 +90,24 @@ export type SuspiciousStatus = (typeof SUSPICIOUS_STATUSES)[number];
 export const RISK_LEVELS = ['low', 'medium', 'high'] as const;
 export type RiskLevel = (typeof RISK_LEVELS)[number];
 
+export const VERIFICATION_DECISIONS = ['verified', 'partially_fixed', 'not_fixed'] as const;
+export type VerificationDecision = (typeof VERIFICATION_DECISIONS)[number];
+export const NEGATIVE_DECISIONS: VerificationDecision[] = ['partially_fixed', 'not_fixed'];
+export const NEGATIVE_OUTCOME_POLICIES = ['reopen', 'admin_review'] as const;
+export type NegativeOutcomePolicy = (typeof NEGATIVE_OUTCOME_POLICIES)[number];
+export const VERIFICATION_ELIGIBILITY_LEVELS = ['registered', 'verified'] as const;
+export type VerificationEligibilityLevel = (typeof VERIFICATION_ELIGIBILITY_LEVELS)[number];
+
 export const DEFAULT_SETTINGS = {
   verificationQuorum: 1,
+  negativeDisputeThreshold: 2,
+  negativeOutcomePolicy: 'reopen' as NegativeOutcomePolicy,
+  verificationEligibility: 'registered' as VerificationEligibilityLevel,
+  maxVerificationCycles: 3,
+  verificationWindowHours: 72,
+  minVoterAccountAgeHours: 24,
+  maxVotesPerDayPerCitizen: 10,
+  voteBurstThreshold: 5,
   suspiciousFastResolveHours: 6,
   suspiciousRepeatThreshold: 3,
   suspiciousReopenThreshold: 2,
@@ -100,6 +116,14 @@ export const DEFAULT_SETTINGS = {
 
 export type PlatformSettings = {
   verificationQuorum: number;
+  negativeDisputeThreshold: number;
+  negativeOutcomePolicy: NegativeOutcomePolicy;
+  verificationEligibility: VerificationEligibilityLevel;
+  maxVerificationCycles: number;
+  verificationWindowHours: number;
+  minVoterAccountAgeHours: number;
+  maxVotesPerDayPerCitizen: number;
+  voteBurstThreshold: number;
   suspiciousFastResolveHours: number;
   suspiciousRepeatThreshold: number;
   suspiciousReopenThreshold: number;

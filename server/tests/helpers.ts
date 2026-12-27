@@ -2,6 +2,8 @@ import supertest from 'supertest';
 import { createApp } from '../src/app';
 import { connectDB, disconnectDB } from '../src/db/connect';
 import { seedDatabase } from '../src/db/seed';
+import { Types } from 'mongoose';
+import { User } from '../src/models/User';
 
 export const app = createApp();
 
@@ -43,7 +45,13 @@ export async function freshCitizen(name: string, prefix = 'citizen', area = 'Ind
   if (res.status !== 201) {
     throw new Error(`Register failed for ${email}: ${res.status} ${JSON.stringify(res.body)}`);
   }
-  return { agent: a, user: res.body.user as { id: string; name: string; email: string; role: string }, email };
+  // The default minimum voter account age is 24 hours. Backdate test accounts so
+  // they represent existing residents instead of brand-new registrations.
+  await User.collection.updateOne(
+    { _id: new Types.ObjectId(String(res.body.user.id)) },
+    { $set: { createdAt: new Date(Date.now() - 48 * 3600 * 1000) } }
+  );
+  return { agent: a, user: res.body.user as { id: string; name: string; email: string; role: string; address?: any }, email };
 }
 
 export async function getCategories(): Promise<Array<{ id: string; name: string; department: { id: string; name: string; code: string } }>> {

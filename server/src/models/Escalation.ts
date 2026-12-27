@@ -4,7 +4,8 @@ import type { ComplaintStatus } from '../utils/constants';
 export interface IEscalation {
   _id: Types.ObjectId;
   complaint: Types.ObjectId;
-  requestedBy: Types.ObjectId;
+  requestedBy?: Types.ObjectId | null;
+  source: 'citizen' | 'system';
   reason: string;
   previousStatus: ComplaintStatus;
   status: 'pending' | 'accepted' | 'rejected';
@@ -20,7 +21,8 @@ export type EscalationDoc = HydratedDocument<IEscalation>;
 const escalationSchema = new Schema<IEscalation>(
   {
     complaint: { type: Schema.Types.ObjectId, ref: 'Complaint', required: true, index: true },
-    requestedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    requestedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    source: { type: String, enum: ['citizen', 'system'], default: 'citizen' },
     reason: { type: String, required: true, trim: true, maxlength: 1000 },
     previousStatus: { type: String, required: true },
     status: { type: String, enum: ['pending', 'accepted', 'rejected'], default: 'pending', index: true },

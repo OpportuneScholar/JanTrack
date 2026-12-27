@@ -1,17 +1,29 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { UserPlus } from 'lucide-react';
+import { Search, UserPlus } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
-import { ApiError } from '../../lib/api';
+import { ApiError, get } from '../../lib/api';
 import { Alert, Button, Card, Field, Input } from '../../components/ui';
 
 export default function Register() {
   const { user, register } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: '', email: '', phone: '', area: '', district: '', pincode: '', password: '', confirm: '' });
+  const [form, setForm] = useState({ name: '', email: '', phone: '', localityId: '', district: '', pincode: '', password: '', confirm: '' });
+  const [localities, setLocalities] = useState<any[]>([]);
+  const [localityQuery, setLocalityQuery] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    get('/meta/localities')
+      .then((d) => setLocalities(d.localities || []))
+      .catch(() => setLocalities([]));
+  }, []);
+
+  const filteredLocalities = localities.filter((l) =>
+    !localityQuery.trim() || `${l.name} ${l.district} ${l.state}`.toLowerCase().includes(localityQuery.trim().toLowerCase())
+  );
 
   if (user) return <Navigate to="/app" replace />;
 
@@ -24,7 +36,7 @@ export default function Register() {
     const errs: Record<string, string> = {};
     if (form.name.trim().length < 2) errs.name = 'Enter your full name.';
     if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) errs.email = 'Enter a valid email address.';
-    if (form.area.trim().length < 2) errs.area = 'Enter your area or locality.';
+    if (!form.localityId) errs.localityId = 'Select your locality from the list.';
     if (form.password.length < 8) errs.password = 'Password must be at least 8 characters.';
     if (form.password !== form.confirm) errs.confirm = 'Passwords do not match.';
     setFieldErrors(errs);
@@ -37,7 +49,7 @@ export default function Register() {
         email: form.email.trim().toLowerCase(),
         password: form.password,
         phone: form.phone.trim() || undefined,
-        area: form.area.trim(),
+        localityId: form.localityId,
         district: form.district.trim() || undefined,
         pincode: form.pincode.trim() || undefined,
       });
@@ -86,8 +98,26 @@ export default function Register() {
           <Field label="Phone number (optional)" htmlFor="reg-phone" error={fieldErrors.phone}>
             <Input id="reg-phone" type="tel" autoComplete="tel" placeholder="Optional contact number" value={form.phone} onChange={update('phone')} />
           </Field>
-          <Field label="Area / locality" htmlFor="reg-area" error={fieldErrors.area} hint="For example: Gomti Nagar or Indiranagar. You can edit this later in Settings." required>
-            <Input id="reg-area" placeholder="Your area or locality" value={form.area} onChange={update('area')} />
+          <Field label="Locality / ward" htmlFor="reg-locality" error={fieldErrors.localityId} hint="Choose the locality where you live. This decides which complaints you can see and verify." required>
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input id="reg-locality-search" placeholder="Search locality" value={localityQuery} onChange={(e) => setLocalityQuery(e.target.value)} className="pl-9" />
+              </div>
+              <select
+                id="reg-locality"
+                value={form.localityId}
+                onChange={(e) => setForm((f) => ({ ...f, localityId: e.target.value }))}
+                className="jt-input"
+              >
+                <option value="">Select your locality</option>
+                {filteredLocalities.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}{l.district ? ` — ${l.district}` : ''}{l.state ? `, ${l.state}` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="District / city (optional)" htmlFor="reg-district">

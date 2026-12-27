@@ -45,6 +45,13 @@ interface Photo {
   url: string;
 }
 
+interface AreaComplaintSummary {
+  id: string;
+  complaintId: string;
+  title: string;
+  status: string;
+}
+
 export default function SubmitComplaint() {
   const { user } = useAuth();
   const toast = useToast();
@@ -81,7 +88,7 @@ export default function SubmitComplaint() {
   const [submitting, setSubmitting] = useState(false);
 
   // Area duplicate check: if the registered area already has active complaints, ask first.
-  const [areaCheck, setAreaCheck] = useState<{ area: string; items: Complaint[] } | null>(null);
+  const [areaCheck, setAreaCheck] = useState<{ area: string; items: AreaComplaintSummary[] } | null>(null);
   const [areaPopupOpen, setAreaPopupOpen] = useState(false);
   const [sameIssueBlocked, setSameIssueBlocked] = useState(false);
   const [areaAcknowledged, setAreaAcknowledged] = useState(false);
@@ -90,10 +97,15 @@ export default function SubmitComplaint() {
     const area = rawArea.trim();
     if (!area) return;
     try {
-      const data = await get<{ area: string; items: Complaint[] }>(`/complaints/area?area=${encodeURIComponent(area)}`);
-      const active = (data.items || []).filter((c) => ACTIVE_STATUSES.includes(c.status));
+      // The server only returns complaints for the caller's own registered area.
+      const data = await get<{ area: string; items: Complaint[] }>('/complaints/area');
+      const norm = (value: string) => value.replace(/\(demo\)/gi, '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (!data.area || norm(data.area) !== norm(area)) return;
+      const active: AreaComplaintSummary[] = (data.items || [])
+        .filter((c) => ACTIVE_STATUSES.includes(c.status))
+        .map((c) => ({ id: c.id, complaintId: c.complaintId, title: c.title, status: c.status }));
       if (active.length > 0) {
-        setAreaCheck({ area: data.area || area, items: active });
+        setAreaCheck({ area: data.area, items: active });
         setAreaPopupOpen(true);
       }
     } catch {
@@ -374,7 +386,14 @@ export default function SubmitComplaint() {
         setSubmitError(err.message);
         // The server found active complaints in this area and the citizen has not confirmed yet.
         if (err.code === 'AREA_HAS_ACTIVE_COMPLAINTS') {
-          await checkArea(locFields.area);
+          const details = err.fields as any;
+          const existing: AreaComplaintSummary[] = Array.isArray(details?.existing)
+            ? details.existing.map((c: any) => ({ id: c.id, complaintId: c.complaintId, title: c.title, status: c.status }))
+            : [];
+          if (existing.length > 0) {
+            setAreaCheck({ area: String(details.area || locFields.area.trim()), items: existing });
+            setAreaPopupOpen(true);
+          }
         }
       } else {
         setSubmitError('Could not submit the complaint. Please try again.');
@@ -817,7 +836,7 @@ export default function SubmitComplaint() {
 
       <Modal
         open={areaPopupOpen && !!areaCheck}
-        title="Complaint already active in your area"
+        title="Complaint already active in this area"
         onClose={() => undefined}
         size="lg"
         footer={
@@ -845,9 +864,8 @@ export default function SubmitComplaint() {
         {areaCheck && (
           <div className="space-y-3">
             <Alert tone="warning" title={`${areaCheck.items.length} active complaint${areaCheck.items.length === 1 ? '' : 's'} in ${areaCheck.area}`}>
-              Your area already has an active complaint. If your problem is the same, do not file a new complaint.
-              Open the existing complaint and follow its progress. If your problem is a different issue, choose
-              &ldquo;different issue&rdquo; and continue.
+              This area already has an active complaint. If your problem is the same, do not file a new complaint.
+              If your problem is a different issue, choose &ldquo;different issue&rdquo; and continue.
             </Alert>
             <ul className="divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200">
               {areaCheck.items.map((c) => (

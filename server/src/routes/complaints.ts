@@ -1,5 +1,7 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
+import { env } from '../config/env';
 import { Complaint } from '../models/Complaint';
 import { ComplaintHistory } from '../models/ComplaintHistory';
 import { Escalation } from '../models/Escalation';
@@ -39,6 +41,10 @@ import { saveImages } from '../services/storage';
 import { loadComplaintDetail } from '../services/complaints';
 import { POPULATE_COMPLAINT, findComplaintByIdOrCode, reloadComplaintDetail } from '../services/loader';
 import { areaFilter, sameArea } from '../utils/area';
+import { resolveLocalityInput } from '../services/localities';
+import { VerificationCycle } from '../models/VerificationCycle';
+import { Locality } from '../models/Locality';
+import { castVote, checkEligibility, hashIp, idOf as vIdOf } from '../services/verification';
 
 const router = Router();
 router.use(requireAuth);
@@ -53,6 +59,7 @@ const locationInputSchema = z.object({
   pincode: z.string().trim().max(12).optional().default(''),
   accuracy: z.coerce.number().min(0).max(200000).optional(),
   source: z.enum(['gps', 'map', 'search', 'manual', 'demo']).optional().default('map'),
+  localityId: z.string().trim().optional().or(z.literal('')),
 });
 
 const aiInputSchema = z.object({
@@ -89,8 +96,11 @@ router.post(
     const aiData = parseWith(aiInputSchema, aiRaw || {});
     const files = assertValidImages(req.files as Express.Multer.File[] | undefined);
 
-    // If the area already has active complaints, the citizen must first confirm this is a different issue.
-    const areaName = (location.area || '').trim();
+    // Resolve the active locality. The server fills the area display snapshot from the locality name.
+    const locality = await resolveLocalityInput({ localityId: (location as any).localityId, area: location.area });
+    location.area = locality.name;
+    // If the locality already has active complaints, the citizen must first confirm this is a different issue.
+    const areaName = locality.name;
     const duplicateAcknowledged = String(req.body.duplicateAcknowledged || '') === 'true';
     if (areaName && !duplicateAcknowledged) {
       const activeInArea = await Complaint.find({ ...areaFilter(areaName), status: { $in: ACTIVE_STATUSES } })
@@ -156,10 +166,11 @@ router.post(
         lng: location.lng,
         geo: { type: 'Point', coordinates: [location.lng, location.lat] },
         address: location.address || undefined,
-        area: location.area || undefined,
-        district: location.district || undefined,
-        state: location.state || undefined,
-        pincode: location.pincode || undefined,
+        area: locality.name,
+        localityId: locality._id,
+        district: location.district || locality.district || undefined,
+        state: location.state || locality.state || undefined,
+        pincode: location.pincode || (locality.pincodes && locality.pincodes[0]) || undefined,
         accuracy: location.accuracy,
         source: location.source,
       },
@@ -270,35 +281,71 @@ router.get(
   requireRole('citizen'),
   asyncHandler(async (req, res) => {
     const user = req.user!;
-    const quorum = (await getSettings()).verificationQuorum;
-    const candidates = await Complaint.find({ status: 'awaiting_verification', citizen: user.id })
+    const settings = await getSettings();
+    const quorum = settings.verificationQuorum;
+    const userDoc = await User.findById(user.id).lean();
+    if (!userDoc) {
+      res.json({ items: [], total: 0, verificationRequired: quorum });
+      return;
+    }
+    const filter: Record<string, any> = { status: 'awaiting_verification' };
+    if ((userDoc as any).address?.localityId) filter['location.localityId'] = (userDoc as any).address.localityId;
+    else if (user.area) filter['location.area'] = areaFilter(user.area)['location.area'];
+    else {
+      res.json({ items: [], total: 0, verificationRequired: quorum });
+      return;
+    }
+    const candidates = await Complaint.find(filter)
       .sort({ verificationSubmittedAt: -1 })
       .limit(100)
       .populate(POPULATE_COMPLAINT)
       .lean();
     const ids = candidates.map((c: any) => c._id);
-    const myVotes = await Verification.find({ complaint: { $in: ids }, citizen: user.id }).lean();
+    const [myVotes, cycles] = await Promise.all([
+      Verification.find({ complaint: { $in: ids }, citizen: user.id, invalidated: { $ne: true } }).lean(),
+      VerificationCycle.find({ complaint: { $in: ids }, status: 'open' }).lean(),
+    ]);
     const voted = new Set(myVotes.map((v) => `${v.complaint}:${v.round}`));
+    const openIds = new Set(cycles.map((c: any) => `${c.complaint}:${c.round}`));
     const items = candidates
-      .filter((c: any) => !voted.has(`${c._id}:${c.verificationRound}`))
+      .filter((c: any) => {
+        const eligible = checkEligibility(userDoc, c, settings);
+        if (!eligible.eligible) return false;
+        if (voted.has(`${c._id}:${c.verificationRound}`)) return false;
+        const key = `${c._id}:${c.verificationRound}`;
+        // Legacy records without any cycle row stay eligible until the first vote creates the cycle.
+        return openIds.has(key) || cycles.length === 0;
+      })
       .map((c: any) => serializePublicComplaint(c, { quorum, includeActorNames: true }));
     res.json({ items, total: items.length, verificationRequired: quorum });
   })
 );
 
-/** Lists every complaint in an area with its status history, for citizens of that area. */
+/** Lists complaints in the caller's registered area with status history. The area cannot be chosen by the client. */
 router.get(
   '/area',
+  requireRole('citizen'),
   asyncHandler(async (req, res) => {
     const user = req.user!;
+    const userDoc = await User.findById(user.id).select('address').lean();
+    const userLocalityId = vIdOf((userDoc as any)?.address?.localityId);
+    const rawUserArea = ((userDoc as any)?.address?.area || user.area || '').trim();
+    const localityDoc = userLocalityId ? await Locality.findById(userLocalityId).select('name').lean() : null;
+    const userArea = ((localityDoc as any)?.name || rawUserArea).trim();
     const requested = typeof req.query.area === 'string' ? req.query.area.trim() : '';
-    const area = (requested || user.area || '').trim();
+    if (requested && !sameArea(requested, rawUserArea) && !sameArea(requested, userArea)) {
+      throw new ApiError(403, 'You can only view complaints in your own registered locality.', 'FORBIDDEN');
+    }
+    const area = userArea;
     const quorum = (await getSettings()).verificationQuorum;
-    if (!area) {
-      res.json({ area: '', items: [], total: 0, activeCount: 0, verificationRequired: quorum });
+    if (!area && !userLocalityId) {
+      res.json({ area: '', items: [], total: 0, activeCount: 0, verificationRequired: quorum, unmapped: true });
       return;
     }
-    const complaints = await Complaint.find(areaFilter(area))
+    const localityFilter: Record<string, any> = userLocalityId
+      ? { $or: [{ 'location.localityId': userLocalityId }, areaFilter(area)] }
+      : areaFilter(area);
+    const complaints = await Complaint.find(localityFilter)
       .sort({ createdAt: -1 })
       .limit(100)
       .populate(POPULATE_COMPLAINT)
@@ -355,174 +402,50 @@ router.get(
 );
 
 const verifySchema = z.object({
-  decision: z.enum(['verified', 'rejected']),
+  decision: z.enum(['verified', 'partially_fixed', 'not_fixed', 'rejected']),
   comment: z.string().trim().max(600).optional().default(''),
+  evidenceUrls: z.array(z.string().trim().max(500)).max(5).optional().default([]),
 });
+
+const verifyLimiter = env.isTest
+  ? (_req: any, _res: any, next: any) => next()
+  : rateLimit({
+      windowMs: 60 * 1000,
+      limit: 20,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      keyGenerator: (req: any) => req.user?.id || 'anonymous',
+      message: { error: { message: 'Too many verification attempts. Please wait a minute and try again.', code: 'RATE_LIMITED' } },
+    });
 
 router.post(
   '/:id/verify',
   requireRole('citizen'),
+  verifyLimiter,
   asyncHandler(async (req, res) => {
     const user = req.user!;
     const input = parseWith(verifySchema, req.body);
     if (!isValidObjectId(req.params.id)) throw new ApiError(404, 'Complaint not found.');
-    const complaint = await Complaint.findById(req.params.id);
-    if (!complaint) throw new ApiError(404, 'Complaint not found.', 'NOT_FOUND');
-    assertStatus(complaint, 'awaiting_verification', 'This complaint is not open for citizen verification.');
-    // Only the complainant, from the same area, can verify the repair.
-    if (idOf(complaint.citizen) !== user.id) {
-      throw new ApiError(403, 'Only the citizen who filed this complaint can verify the repair.', 'FORBIDDEN');
-    }
-    if (complaint.location?.area && user.area && !sameArea(user.area, complaint.location.area)) {
-      throw new ApiError(403, `Only citizens registered in ${complaint.location.area} can verify this repair.`);
-    }
-    if (input.decision === 'rejected' && input.comment.trim().length < 5) {
-      throw new ApiError(400, 'Please tell us why the repair is not acceptable (at least 5 characters).', 'VALIDATION_ERROR', {
-        comment: 'Please add a short reason for rejecting the repair.',
-      });
-    }
-
-    const round = complaint.verificationRound;
-    const isComplainant = idOf(complaint.citizen) === user.id;
-
-    try {
-      await Verification.create({
-        complaint: complaint._id,
-        citizen: user.id,
-        round,
+    const voter = await User.findById(user.id);
+    if (!voter) throw new ApiError(401, 'Authentication required. Please log in.');
+    const result = await castVote(
+      req.params.id,
+      voter,
+      {
         decision: input.decision,
-        comment: input.comment || undefined,
-        isComplainant,
-      });
-    } catch (err: any) {
-      if (err?.code === 11000) {
-        throw new ApiError(409, 'You have already given your verification for this repair.', 'ALREADY_VERIFIED');
-      }
-      throw err;
-    }
-
-    const quorum = (await getSettings()).verificationQuorum;
-    const link = `/app/complaints/${complaint._id}`;
-    const now = new Date();
-
-    if (input.decision === 'rejected') {
-      const updated = await Complaint.findOneAndUpdate(
-        { _id: complaint._id, status: 'awaiting_verification', verificationRound: round },
-        {
-          $set: { status: 'reopened', reopenedAt: now, verifiedCount: 0, verificationRound: round + 1 },
-          $inc: { rejectedCount: 1, rejectionCount: 1, reopenCount: 1 },
-        },
-        { new: true }
-      );
-      if (!updated) {
-        await Verification.deleteOne({ complaint: complaint._id, citizen: user.id, round });
-        throw new ApiError(409, 'The complaint changed while you were verifying it. Please reload and try again.', 'CONFLICT');
-      }
-      await addHistory({
-        complaint: complaint._id,
-        from: 'awaiting_verification',
-        to: 'reopened',
-        action: 'rejected_by_citizen',
-        actor: { id: user.id, name: user.name, role: 'citizen' },
-        note: `Repair rejected by citizen: "${input.comment.trim()}"`,
-        at: now,
-      });
-      await notifyDepartmentOfficers(updated.department, {
-        type: 'verification_rejected',
-        title: `Repair rejected: ${updated.complaintId}`,
-        message: `A citizen rejected the repair for "${updated.title}". Reason: ${input.comment.trim()}`,
-        complaint: updated._id,
-        link,
-      });
-      if (idOf(updated.citizen) !== user.id) {
-        await notify({
-          userId: updated.citizen,
-          type: 'complaint_reopened',
-          title: `Complaint reopened: ${updated.complaintId}`,
-          message: `A citizen rejected the repair for "${updated.title}". The complaint was sent back to the department.`,
-          complaint: updated._id,
-          link,
-        });
-      }
-      if ((updated.rejectionCount || 0) >= 2) {
-        await notifyAdmins({
-          type: 'repeated_rejection',
-          title: `Repeated rejection: ${updated.complaintId}`,
-          message: `"${updated.title}" was rejected ${updated.rejectionCount} times by citizens. Please review.`,
-          complaint: updated._id,
-          link,
-        });
-      }
-      await logAudit({
-        req,
-        actor: user,
-        action: 'complaint.rejected_by_citizen',
-        entityType: 'Complaint',
-        entityId: String(updated._id),
-        details: { complaintId: updated.complaintId, round, comment: input.comment.trim() },
-      });
-      res.json({ message: 'You rejected this repair. The complaint was reopened for the department.', complaint: await reloadComplaintDetail(String(updated._id), user) });
-      return;
-    }
-
-    const incremented = await Complaint.findOneAndUpdate(
-      { _id: complaint._id, status: 'awaiting_verification', verificationRound: round },
-      { $inc: { verifiedCount: 1 } },
-      { new: true }
+        comment: input.comment,
+        evidenceUrls: input.evidenceUrls,
+        ipHash: hashIp(req.ip),
+        userAgent: req.headers['user-agent'] || undefined,
+      },
+      req
     );
-    if (!incremented) {
-      await Verification.deleteOne({ complaint: complaint._id, citizen: user.id, round });
-      throw new ApiError(409, 'The complaint changed while you were verifying it. Please reload and try again.', 'CONFLICT');
-    }
-
-    let message = `Your verification was recorded (${incremented.verifiedCount} of ${quorum} needed).`;
-    if (incremented.verifiedCount >= quorum) {
-      const finalized = await Complaint.findOneAndUpdate(
-        { _id: complaint._id, status: 'awaiting_verification', verificationRound: round, verifiedCount: { $gte: quorum } },
-        { $set: { status: 'citizen_verified', verifiedAt: now } },
-        { new: true }
-      );
-      if (finalized) {
-        await addHistory({
-          complaint: complaint._id,
-          from: 'awaiting_verification',
-          to: 'citizen_verified',
-          action: 'citizen_verified',
-          actor: { role: 'system', name: 'JanTrack system' },
-          note: `${finalized.verifiedCount} eligible citizens verified the repair. Complaint is now Citizen Verified.`,
-          at: now,
-        });
-        const finalLink = `/app/complaints/${finalized._id}`;
-        await notify({
-          userId: finalized.citizen,
-          type: 'complaint_verified',
-          title: `Complaint verified by citizens: ${finalized.complaintId}`,
-          message: `"${finalized.title}" is now Citizen Verified after ${finalized.verifiedCount} citizen verifications.`,
-          complaint: finalized._id,
-          link: finalLink,
-        });
-        if (finalized.assignedOfficer) {
-          await notify({
-            userId: finalized.assignedOfficer,
-            type: 'complaint_verified',
-            title: `Citizen verified: ${finalized.complaintId}`,
-            message: `Citizens verified the repair for "${finalized.title}".`,
-            complaint: finalized._id,
-            link: finalLink,
-          });
-        }
-        message = `Thank you. The complaint is now Citizen Verified (${finalized.verifiedCount} of ${quorum} citizens agreed).`;
-      }
-    }
-    await logAudit({
-      req,
-      actor: user,
-      action: 'complaint.verified_by_citizen',
-      entityType: 'Complaint',
-      entityId: String(complaint._id),
-      details: { complaintId: complaint.complaintId, round, isComplainant },
+    res.json({
+      message: result.message,
+      pendingReview: result.pendingReview,
+      outcome: result.outcome,
+      complaint: await reloadComplaintDetail(req.params.id, user),
     });
-    res.json({ message, complaint: await reloadComplaintDetail(String(complaint._id), user) });
   })
 );
 
@@ -552,6 +475,7 @@ router.post(
     const escalation = await Escalation.create({
       complaint: complaint._id,
       requestedBy: user.id,
+      source: 'citizen',
       reason: input.reason,
       previousStatus,
       status: 'pending',

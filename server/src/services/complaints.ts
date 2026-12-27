@@ -7,6 +7,7 @@ import { Department } from '../models/Department';
 import { SuspiciousClosure } from '../models/SuspiciousClosure';
 import { User, maskedName } from '../models/User';
 import { Verification } from '../models/Verification';
+import { VerificationCycle } from '../models/VerificationCycle';
 import { AuthUser } from '../middleware/auth';
 import { ApiError } from '../utils/errors';
 import {
@@ -20,6 +21,14 @@ import { logAudit } from './audit';
 import { notifyAdmins } from './notifications';
 import { getSettings } from './settings';
 import { sameArea } from '../utils/area';
+import { eligibilityForViewer, loadVerificationState } from './verification';
+import {
+  PUBLIC_ACTOR_LABEL,
+  actorDisplayName,
+  collectComplaintActors,
+  sanitizeTimelineNote,
+  viewerRelation,
+} from '../utils/identity';
 
 export function idOf(value: any): string {
   if (!value) return '';
@@ -119,6 +128,8 @@ export interface ComplaintPermissions {
   isAssignedOfficer: boolean;
   sameDepartment: boolean;
   canVerify: boolean;
+  isEligibleVoter: boolean;
+  eligibilityReason?: string;
   hasVerifiedThisRound: boolean;
   canEscalate: boolean;
   canAccept: boolean;
@@ -140,6 +151,7 @@ export async function getComplaintPermissions(
     isAssignedOfficer: false,
     sameDepartment: false,
     canVerify: false,
+    isEligibleVoter: false,
     hasVerifiedThisRound: false,
     canEscalate: false,
     canAccept: false,
@@ -167,18 +179,35 @@ export async function getComplaintPermissions(
         complaint: complaint._id,
         citizen: user.id,
         round: complaint.verificationRound,
+        invalidated: { $ne: true },
       })
     );
   }
-  // Only the complainant, registered in the same area, can verify the repair.
-  const areaOk = !complaint.location?.area || !user.area || sameArea(user.area, complaint.location.area);
+  // Eligible voters are active citizens registered in the complaint locality.
+  const settings = await getSettings();
+  const eligibility = eligibilityForViewer(user, complaint, settings);
+  let cycleOpen = true;
+  if (user.role === 'citizen' && status === 'awaiting_verification') {
+    const hasAnyCycle = await VerificationCycle.exists({ complaint: complaint._id });
+    if (hasAnyCycle) {
+      cycleOpen = Boolean(
+        await VerificationCycle.exists({ complaint: complaint._id, round: complaint.verificationRound, status: 'open' })
+      );
+    }
+  }
 
   return {
     isOwner,
     isAssignedOfficer,
     sameDepartment,
     hasVerifiedThisRound,
-    canVerify: isOwner && areaOk && status === 'awaiting_verification' && !hasVerifiedThisRound,
+    isEligibleVoter: eligibility.eligible,
+    eligibilityReason: eligibility.eligible ? undefined : eligibility.reason,
+    canVerify:
+      eligibility.eligible &&
+      status === 'awaiting_verification' &&
+      cycleOpen &&
+      !hasVerifiedThisRound,
     canEscalate:
       isOwner && ['under_review', 'assigned', 'in_progress', 'marked_resolved', 'awaiting_verification', 'reopened'].includes(status),
     canAccept: canOfficerAct && ['submitted', 'under_review'].includes(status),
@@ -197,17 +226,13 @@ export function canViewComplaint(user: AuthUser | undefined, complaint: any): bo
   if (!user) return false;
   if (user.role === 'admin') return true;
   if (user.role === 'officer') return !!user.department && user.department === idOf(complaint.department);
-  // Citizens can see their own complaints and all complaints from their registered area.
+  // Citizens can see their own complaints and complaints in their registered locality.
   if (idOf(complaint.citizen) === user.id) return true;
+  const userLocality = idOf((user as any).localityId);
+  const complaintLocality = idOf(complaint.location?.localityId);
+  if (userLocality || complaintLocality) return Boolean(userLocality && complaintLocality && userLocality === complaintLocality);
   return Boolean(complaint.location?.area && user.area && sameArea(user.area, complaint.location.area));
 }
-
-const PUBLIC_ACTOR_LABEL: Record<string, string> = {
-  system: 'JanTrack system',
-  admin: 'Administrator',
-  officer: 'Department officer',
-  citizen: 'Citizen',
-};
 
 export function serializeEvidence(images: any[] = [], kind?: string) {
   return images
@@ -230,6 +255,7 @@ export function serializePublicComplaint(
   const cat = c.category;
   const dept = c.department;
   const officer = c.assignedOfficer;
+  const noteActors = ctx.includeActorNames ? [] : collectComplaintActors(c, ctx.history);
   return {
     id: String(c._id),
     complaintId: c.complaintId,
@@ -269,6 +295,10 @@ export function serializePublicComplaint(
     reopenedAt: c.reopenedAt || null,
     verificationRound: c.verificationRound || 1,
     verifiedCount: c.verifiedCount || 0,
+    negativeCount: c.negativeCount || 0,
+    partialCount: c.partialCount || 0,
+    verificationUnderReview: Boolean(c.verificationUnderReview),
+    negativeCycles: c.negativeCycles || 0,
     rejectedCount: c.rejectedCount || 0,
     reopenCount: c.reopenCount || 0,
     rejectionCount: c.rejectionCount || 0,
@@ -276,9 +306,11 @@ export function serializePublicComplaint(
     votes: (ctx.votes || []).map((v: any) => ({
       id: String(v._id),
       displayName: maskedName(v.citizen?.name),
-      decision: v.decision,
+      decision: v.decision === 'rejected' ? 'not_fixed' : v.decision,
       comment: v.comment || '',
+      evidenceUrls: v.evidenceUrls || [],
       isComplainant: Boolean(v.isComplainant),
+      invalidated: Boolean(v.invalidated),
       round: v.round,
       createdAt: v.createdAt,
     })),
@@ -291,7 +323,7 @@ export function serializePublicComplaint(
         ? h.changedByName || PUBLIC_ACTOR_LABEL[h.changedByRole] || 'System'
         : PUBLIC_ACTOR_LABEL[h.changedByRole] || 'System',
       changedByRole: h.changedByRole,
-      note: h.note || '',
+      note: ctx.includeActorNames ? h.note || '' : sanitizeTimelineNote(h.note || '', noteActors, 'public'),
       createdAt: h.createdAt,
     })),
   };
@@ -307,9 +339,12 @@ export function serializeComplaintDetail(
     quorum: number;
     permissions: ComplaintPermissions;
     flags?: any[];
+    verification?: any;
+    eligibility?: { eligible: boolean; reason: string; message: string };
   }
 ) {
   const isPrivileged = ctx.viewer.role === 'admin';
+  const relation = viewerRelation(ctx.viewer, c);
   const citizen = c.citizen && c.citizen.name ? c.citizen : null;
   const canSeeCitizen =
     isPrivileged ||
@@ -319,10 +354,22 @@ export function serializeComplaintDetail(
     votes: ctx.votes,
     history: ctx.history,
     quorum: ctx.quorum,
-    includeActorNames: true,
+    // Owner, admin and department officers keep full names where their role
+    // needs them. Non-owner citizens always get masked timeline actor labels.
+    includeActorNames: relation !== 'citizen',
+  });
+  const actors = collectComplaintActors(c, ctx.history);
+  const timeline = base.timeline.map((entry: any, index: number) => {
+    const historyRow = (ctx.history || [])[index];
+    return {
+      ...entry,
+      changedByName: actorDisplayName(historyRow, relation),
+      note: sanitizeTimelineNote(historyRow?.note || '', actors, relation),
+    };
   });
   return {
     ...base,
+    timeline,
     complainant: canSeeCitizen && citizen
       ? {
           id: String(citizen._id),
@@ -358,21 +405,35 @@ export function serializeComplaintDetail(
           }))
         : undefined,
     permissions: ctx.permissions,
+    isEligibleVoter: Boolean(ctx.eligibility?.eligible),
+    eligibilityReason: ctx.eligibility?.eligible ? undefined : ctx.eligibility?.reason,
+    eligibilityMessage: ctx.eligibility?.eligible ? '' : ctx.eligibility?.message || '',
+    localityName: c.location?.area || '',
+    verification: ctx.verification,
   };
 }
 
 export async function loadComplaintDetail(complaintDoc: any, viewer: AuthUser) {
   const id = complaintDoc._id;
-  const [votes, history, quorum, flags] = await Promise.all([
-    Verification.find({ complaint: id }).populate('citizen', 'name').sort({ createdAt: 1 }).lean(),
+  const settings = await getSettings();
+  const [vState, history, flags, permissions] = await Promise.all([
+    loadVerificationState(complaintDoc, viewer, settings),
     ComplaintHistory.find({ complaint: id }).sort({ createdAt: 1 }).lean(),
-    getSettings().then((s) => s.verificationQuorum),
     viewer.role === 'admin'
       ? SuspiciousClosure.find({ complaint: id }).sort({ createdAt: -1 }).lean()
       : Promise.resolve([]),
+    getComplaintPermissions(viewer, complaintDoc),
   ]);
-  const permissions = await getComplaintPermissions(viewer, complaintDoc);
-  return serializeComplaintDetail(complaintDoc, { viewer, votes, history, quorum, permissions, flags });
+  return serializeComplaintDetail(complaintDoc, {
+    viewer,
+    votes: vState.votes,
+    history,
+    quorum: settings.verificationQuorum,
+    permissions,
+    flags,
+    verification: vState.state,
+    eligibility: vState.eligibility,
+  });
 }
 
 /**

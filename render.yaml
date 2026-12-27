@@ -1,8 +1,10 @@
 # JanTrack - Render Blueprint (single web service: API + built React frontend)
 # 1. Push this repository to GitHub.
 # 2. In Render: New > Blueprint, select the repository.
-# 3. Set the secret environment variables marked "sync: false" (MONGODB_URI is required in production).
+# 3. Set the secret environment variables marked "sync: false" (MONGODB_URI is required in production;
+#    BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD create the first admin when no admin exists).
 # 4. After the first deploy, set CLIENT_URL to your final https://<service>.onrender.com URL.
+# Demo seeding and demo accounts stay disabled in production by default.
 services:
   - type: web
     name: jantrack
@@ -32,8 +34,16 @@ services:
         generateValue: true
       - key: JWT_EXPIRES_IN
         value: 7d
-      - key: SEED_ON_START
-        value: "true"
+      - key: DEMO_MODE
+        value: "false"
+      - key: ALLOW_DEMO_SEED
+        value: "false"
+      - key: BOOTSTRAP_ADMIN_EMAIL
+        sync: false
+      - key: BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+      - key: BOOTSTRAP_ADMIN_NAME
+        value: JanTrack Administrator
       - key: MONGODB_URI
         sync: false
       - key: GEMINI_API_KEY

@@ -3,6 +3,8 @@ import { Category } from '../models/Category';
 import { Department } from '../models/Department';
 import { asyncHandler } from '../utils/errors';
 import { getSettings } from '../services/settings';
+import { demoAccountsAllowed } from '../middleware/demoGuard';
+import { listActiveLocalities, serializeLocality } from '../services/localities';
 
 const router = Router();
 
@@ -50,10 +52,27 @@ router.get(
 );
 
 router.get(
+  '/localities',
+  asyncHandler(async (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q : '';
+    const localities = await listActiveLocalities(q);
+    res.json({ localities: (localities as any[]).map(serializeLocality) });
+  })
+);
+
+router.get(
   '/status-options',
   asyncHandler(async (_req, res) => {
     const settings = await getSettings();
-    res.json({ verificationQuorum: settings.verificationQuorum, publicExplorerEnabled: settings.publicExplorerEnabled });
+    res.json({
+      verificationQuorum: settings.verificationQuorum,
+      negativeDisputeThreshold: settings.negativeDisputeThreshold,
+      verificationEligibility: settings.verificationEligibility,
+      maxVerificationCycles: settings.maxVerificationCycles,
+      verificationWindowHours: settings.verificationWindowHours,
+      publicExplorerEnabled: settings.publicExplorerEnabled,
+      demoAccountsEnabled: demoAccountsAllowed(),
+    });
   })
 );
 

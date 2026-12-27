@@ -18,7 +18,14 @@ function num(value: string | undefined, fallback: number): number {
 
 const nodeEnv = process.env.NODE_ENV || 'development';
 const isProd = nodeEnv === 'production';
+const isTest = nodeEnv === 'test';
 const serverRoot = path.resolve(__dirname, '../..');
+const demoMode = bool(process.env.DEMO_MODE, false);
+const allowDemoSeed = bool(process.env.ALLOW_DEMO_SEED, false);
+// Demo seeding is never allowed in production unless the operator explicitly
+// opts in with both DEMO_MODE=true and ALLOW_DEMO_SEED=true on an isolated demo database.
+const seedRequested = bool(process.env.SEED_ON_START, !isProd && !isTest);
+const seedOnStart = seedRequested && (!isProd || (demoMode && allowDemoSeed));
 
 let jwtSecret = process.env.JWT_SECRET || '';
 if (!jwtSecret) {
@@ -33,7 +40,7 @@ if (!jwtSecret) {
 export const env = {
   nodeEnv,
   isProd,
-  isTest: nodeEnv === 'test',
+  isTest,
   port: num(process.env.PORT, 5000),
   host: process.env.HOST || '127.0.0.1',
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
@@ -50,7 +57,12 @@ export const env = {
   },
   maxUploadMb: num(process.env.MAX_UPLOAD_MB, 5),
   uploadDir: path.resolve(serverRoot, process.env.UPLOAD_DIR || 'uploads'),
-  seedOnStart: bool(process.env.SEED_ON_START, !isProd && !process.env.NODE_ENV?.includes('test')),
+  seedOnStart,
+  demoMode,
+  allowDemoSeed,
+  bootstrapAdminEmail: process.env.BOOTSTRAP_ADMIN_EMAIL || '',
+  bootstrapAdminPassword: process.env.BOOTSTRAP_ADMIN_PASSWORD || '',
+  bootstrapAdminName: process.env.BOOTSTRAP_ADMIN_NAME || 'JanTrack Administrator',
   serveClient: bool(process.env.SERVE_CLIENT, false),
   clientDist: path.resolve(serverRoot, '../client/dist'),
   trustProxy: Number(process.env.TRUST_PROXY || 0) || 0,

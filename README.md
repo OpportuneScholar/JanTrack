@@ -95,7 +95,10 @@ Copy `.env.example` to `server/.env` and edit the values you need. The server al
 | `COOKIE_SECURE` | Secure session cookie flag | `true` in production |
 | `JWT_EXPIRES_IN` | Session lifetime | `7d` |
 | `MAX_UPLOAD_MB`, `UPLOAD_DIR` | Upload limit and local folder | `5`, `uploads` |
-| `SEED_ON_START` | Seed demo data when the database is empty | `true` in development, `false` in production |
+| `SEED_ON_START` | Seed demo data when the database is empty | `true` in development, `false` in production. Ignored in production unless `DEMO_MODE=true` and `ALLOW_DEMO_SEED=true`. |
+| `DEMO_MODE` | Enables demo accounts and features. Keep `false` in production. | `false` |
+| `ALLOW_DEMO_SEED` | Extra opt-in for demo seeding in production. Keep `false` in production. | `false` |
+| `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | Creates the first admin in production when no admin exists. Password must be at least 12 characters. | Production startup fails until they are set. Never log or commit them. |
 | `SERVE_CLIENT` | Serve `client/dist` from the API server | `false` |
 | `TRUST_PROXY` | Trusted proxy hops for rate limiting | `0` (set `1` behind Render or another proxy) |
 
@@ -141,7 +144,7 @@ Deployment configuration is included, but no hosted deployment is verified from 
 
 - `render.yaml` describes a single Render web service that builds the client and server and serves both. Set the secret variables in Render (`MONGODB_URI`, `JWT_SECRET`, optional Gemini and Cloudinary keys) and set `CLIENT_URL` to the final service URL.
 - `client/vercel.json` is a frontend template for a separate API host. Replace the `YOUR-JANTRACK-API.onrender.com` placeholder in both rewrites before use.
-- The blueprint currently sets `SEED_ON_START=true`. Change this and review the demo-seeding path before any public deployment so that demo accounts are not created in production.
+- Demo seeding is disabled in production by default in the blueprint. Set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` to create the first admin securely. Keep `DEMO_MODE` and `ALLOW_DEMO_SEED` as `false`.
 - Health check path: `/api/health`.
 
 ## Notes

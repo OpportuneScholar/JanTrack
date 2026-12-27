@@ -12,8 +12,15 @@ import { Setting } from '../models/Setting';
 import { SuspiciousClosure } from '../models/SuspiciousClosure';
 import { User } from '../models/User';
 import { Verification } from '../models/Verification';
+import { VerificationCycle } from '../models/VerificationCycle';
+import { FeedbackReview } from '../models/FeedbackReview';
+import { Locality } from '../models/Locality';
+import { ResidenceVerification } from '../models/ResidenceVerification';
+import { ensureDemoLocalities } from '../services/localities';
+import { normalizeArea } from '../utils/area';
 import { DEFAULT_SETTINGS, DEFAULT_SLA_HOURS, EvidenceKind, Priority, Severity, ComplaintStatus } from '../utils/constants';
 import { clearSettingsCache } from '../services/settings';
+import { env } from '../config/env';
 
 // ---------------------------------------------------------------------------
 // Demo credentials. These accounts exist only for local demonstration.
@@ -128,11 +135,22 @@ async function clearAll() {
     SuspiciousClosure.deleteMany({}),
     User.deleteMany({}),
     Verification.deleteMany({}),
+    VerificationCycle.deleteMany({}),
+    FeedbackReview.deleteMany({}),
+    Locality.deleteMany({}),
+    ResidenceVerification.deleteMany({}),
   ]);
   clearSettingsCache();
 }
 
 export async function seedDatabase(opts: { force?: boolean } = {}): Promise<{ seeded: boolean; summary?: Record<string, number> }> {
+  // Demo seeding creates accounts with public passwords. Never allow it in
+  // production unless the operator explicitly enables demo mode and demo seeding.
+  if (env.isProd && !(env.demoMode && env.allowDemoSeed)) {
+    throw new Error(
+      'Demo seeding is disabled in production. Use the secure bootstrap administrator variables instead. Set DEMO_MODE=true and ALLOW_DEMO_SEED=true only for an isolated demo database.'
+    );
+  }
   const existingUsers = await User.estimatedDocumentCount();
   if (existingUsers > 0 && !opts.force) {
     return { seeded: false };
@@ -152,6 +170,11 @@ export async function seedDatabase(opts: { force?: boolean } = {}): Promise<{ se
     await Setting.create({ key, value });
   }
   clearSettingsCache();
+
+  // --- Localities (admin-managed list; demo flag is clearly set) --------------",
+  const localityDocs = await ensureDemoLocalities(true);
+  const localityByName = new Map<string, any>();
+  for (const l of localityDocs) localityByName.set(normalizeArea(l.name), l);
 
   // --- Departments -----------------------------------------------------------
   const deptDocs: Record<string, any> = {};
@@ -229,6 +252,7 @@ export async function seedDatabase(opts: { force?: boolean } = {}): Promise<{ se
     ['lucknow2', 'Imran Ali', 'lucknow2@jantrack.demo', 'Hazratganj (demo)', 'Lucknow (demo)', 'Uttar Pradesh', '226001'],
   ] as const;
   for (const [key, name, email, area, district, state, pincode] of citizenDefs) {
+    const locality = localityByName.get(normalizeArea(area));
     users[key] = await User.create({
       name,
       email,
@@ -237,12 +261,15 @@ export async function seedDatabase(opts: { force?: boolean } = {}): Promise<{ se
       phone: key === 'ravi' ? '9000000001' : undefined,
       address:
         key === 'ravi'
-          ? { line: '12, 4th Cross, Demo Layout', area, district, state, pincode }
-          : { area, district, state, pincode },
+          ? { line: '12, 4th Cross, Demo Layout', area, district, state, pincode, localityId: locality ? locality._id : null }
+          : { area, district, state, pincode, localityId: locality ? locality._id : null },
       isActive: true,
       isDemo: true,
     });
   }
+
+  // Demo accounts are older than the default minimum voter account age.
+  await User.collection.updateMany({ isDemo: true }, { $set: { createdAt: ago(90 * DAY) } });
 
   // --- Complaints ------------------------------------------------------------
   const yearSeq: Record<number, number> = {};
@@ -696,6 +723,7 @@ export async function seedDatabase(opts: { force?: boolean } = {}): Promise<{ se
     const round = spec.verificationRound ?? (hasRejection ? 2 : 1);
     const verifiedCount = spec.verifiedBy ? spec.verifiedBy.length : 0;
 
+    const locality = localityByName.get(normalizeArea(loc.area));
     const imageDocs = (spec.images || []).map((img) => ({
       url: img.url,
       kind: img.kind,
@@ -735,6 +763,7 @@ export async function seedDatabase(opts: { force?: boolean } = {}): Promise<{ se
         geo: { type: 'Point', coordinates: [loc.lng, loc.lat] },
         address: loc.address,
         area: loc.area,
+        localityId: locality ? locality._id : null,
         district: loc.district,
         state: loc.state,
         pincode: loc.pincode,
@@ -811,7 +840,7 @@ export async function seedDatabase(opts: { force?: boolean } = {}): Promise<{ se
         complaint: complaint._id,
         citizen: rejecter._id,
         round: 1,
-        decision: 'rejected',
+        decision: 'not_fixed',
         comment: spec.rejectedBy.comment,
         isComplainant: String(rejecter._id) === String(citizen._id),
         createdAt: spec.rejectedBy.at,
@@ -869,6 +898,53 @@ export async function seedDatabase(opts: { force?: boolean } = {}): Promise<{ se
           createdAt: at,
         });
         votesCreated += 1;
+      }
+    }
+
+    // --- Verification cycle rows ---
+    if (verificationSubmittedAt) {
+      const windowHours = Number((DEFAULT_SETTINGS as any).verificationWindowHours || 72);
+      if (spec.status === 'awaiting_verification') {
+        await VerificationCycle.create({
+          complaint: complaint._id,
+          round,
+          status: 'open',
+          startedAt: verificationSubmittedAt,
+          endsAt: new Date(verificationSubmittedAt.getTime() + windowHours * HOUR),
+          verifiedCount: spec.verifiedBy ? spec.verifiedBy.length : 0,
+          negativeCount: 0,
+          partialCount: 0,
+        });
+      } else if (spec.status === 'citizen_verified' && spec.verifiedAt) {
+        await VerificationCycle.create({
+          complaint: complaint._id,
+          round,
+          status: 'closed',
+          startedAt: verificationSubmittedAt,
+          endsAt: new Date(verificationSubmittedAt.getTime() + windowHours * HOUR),
+          endedAt: spec.verifiedAt,
+          verifiedCount: spec.verifiedBy ? spec.verifiedBy.length : 0,
+          negativeCount: 0,
+          partialCount: 0,
+          outcome: 'verified',
+          closeReason: 'positive_quorum',
+          closedBy: 'system',
+        });
+      } else if (spec.status === 'reopened' || spec.status === 'escalated') {
+        await VerificationCycle.create({
+          complaint: complaint._id,
+          round: 1,
+          status: 'closed',
+          startedAt: verificationSubmittedAt,
+          endsAt: new Date(verificationSubmittedAt.getTime() + windowHours * HOUR),
+          endedAt: spec.reopenedAt || spec.escalation?.at || now,
+          verifiedCount: 0,
+          negativeCount: hasRejection ? 1 : 0,
+          partialCount: 0,
+          outcome: 'reopened',
+          closeReason: 'negative_dispute_threshold',
+          closedBy: 'system',
+        });
       }
     }
 

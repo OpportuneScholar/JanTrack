@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { User } from '../models/User';
 import { ApiError } from '../utils/errors';
+import { assertDemoSessionAllowed } from './demoGuard';
 import type { Role } from '../utils/constants';
 
 export interface AuthUser {
@@ -11,8 +12,11 @@ export interface AuthUser {
   email: string;
   role: Role;
   department?: string | null;
-  /** Locality the citizen selected at registration. */
+  /** Locality the citizen selected at registration or in Settings. */
   area: string;
+  localityId?: string | null;
+  residenceStatus?: string;
+  mustChangePassword?: boolean;
 }
 
 declare global {
@@ -26,6 +30,9 @@ declare global {
 
 export const AUTH_COOKIE = 'jt_token';
 const COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Routes a user with mustChangePassword=true may still call. */
+const PASSWORD_CHANGE_ALLOWED_PATHS = ['/api/auth/change-password', '/api/auth/logout', '/api/auth/me'];
 
 export function signToken(user: { _id: unknown; role: Role }): string {
   return jwt.sign({ sub: String(user._id), role: user.role }, env.jwtSecret, {
@@ -71,6 +78,8 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       next(new ApiError(401, 'This account is not available. Please contact an administrator.'));
       return;
     }
+    // Demo accounts must not keep access in production.
+    assertDemoSessionAllowed(user);
     req.user = {
       id: String(user._id),
       name: user.name,
@@ -78,7 +87,25 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       role: user.role,
       department: user.department ? String(user.department) : null,
       area: user.address?.area || '',
+      localityId: user.address?.localityId ? String(user.address.localityId) : null,
+      residenceStatus: user.residenceStatus || 'unverified',
+      mustChangePassword: Boolean(user.mustChangePassword),
     };
+    // Server-side enforcement: the bootstrap admin must change the temporary
+    // password before any normal application route is available.
+    if (user.mustChangePassword) {
+      const path = String(req.originalUrl || '').split('?')[0].replace(/\/+$/, '') || '/';
+      if (!PASSWORD_CHANGE_ALLOWED_PATHS.includes(path)) {
+        next(
+          new ApiError(
+            403,
+            'You must change your temporary password before using JanTrack.',
+            'PASSWORD_CHANGE_REQUIRED'
+          )
+        );
+        return;
+      }
+    }
     next();
   } catch (err) {
     next(err);

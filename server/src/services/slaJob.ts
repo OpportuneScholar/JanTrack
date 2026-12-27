@@ -1,6 +1,7 @@
 import { Complaint } from '../models/Complaint';
 import { OPEN_STATUSES, OVERDUE_STATUSES } from '../utils/constants';
 import { notify, notifyAdmins } from './notifications';
+import { expireVerificationCycles } from './verification';
 
 /**
  * Scans complaints and creates SLA notifications (approaching deadline, overdue,
@@ -8,6 +9,8 @@ import { notify, notifyAdmins } from './notifications';
  */
 export async function runSlaChecks(): Promise<void> {
   const now = new Date();
+  // Verification windows run on the same scheduler. Expiry never auto-verifies or auto-reopens.
+  await expireVerificationCycles(now);
   const soon = new Date(now.getTime() + 24 * 60 * 60 * 1000);
   const today = now.toISOString().slice(0, 10);
 
