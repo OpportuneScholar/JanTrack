@@ -8,9 +8,7 @@ import { ApiError } from '../utils/errors';
  * on a real production database.
  */
 export function demoAccountsAllowed(): boolean {
-  // Demo accounts are available on the login page and can sign in.
-  // (Enabled per request: demo login credentials exposed for demonstration.)
-  return true;
+  return !env.isProd;
 }
 
 export function isDemoAccountBlocked(user: { isDemo?: boolean | null }): boolean {
