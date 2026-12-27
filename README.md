@@ -128,6 +128,18 @@ The login page also has quick-fill buttons for these accounts.
 
 **Demo accounts are for local demonstration only.** The passwords are public in this repository. Never keep these accounts or the demo seed in a public deployment with real data. `npm run seed` clears the database it points at.
 
+## Google sign-in (optional)
+
+To enable "Continue with Google" on the login page:
+
+1. Create a Google Cloud project and an OAuth 2.0 client ID (Web application) at https://console.cloud.google.com/apis/credentials.
+2. Add your site URL (e.g. ) to the authorised JavaScript origins.
+3. Set  in  (or as a Render env var) to the client ID.
+4. Set  in the client environment to the same client ID (for Vite builds, add it to  or as a Render build env var).
+5. Restart the server. The "Continue with Google" button will appear on the login page.
+
+If  is not set, the button is hidden and the fallback message "Google sign-in is not configured." is shown.
+
 ## Tests
 
 ```bash
