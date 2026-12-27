@@ -39,6 +39,35 @@
   }
 }
 
+@layer utilities {
+  :root {
+    --brand-primary: #0f766e;
+    --brand-primary-hover: #14b8a6;
+    --brand-navy: #1e293b;
+    --brand-navy-light: #334155;
+    --brand-teal: #14b8a6;
+    --border-default: #e2e8f0;
+    --radius: 0.5rem;
+    --shadow-lift: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  }
+
+  /* Brand colors */
+  .brand-primary { color: var(--brand-primary); }
+  .brand-primary-hover:hover { color: var(--brand-primary-hover); }
+  .brand-navy { color: var(--brand-navy); }
+  .brand-navy-light { color: var(--brand-navy-light); }
+
+  /* Card and surface */
+  .shadow-card { box-shadow: var(--shadow-lift); }
+  .rounded-card { border-radius: var(--radius); }
+
+  /* Focus visible */
+  .focus-visible:focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+  }
+}
+
 /* Leaflet fixes */
 .leaflet-container {
   font-family: inherit;

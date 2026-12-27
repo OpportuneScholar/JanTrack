@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { KeyRound, LogIn } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, LogIn } from 'lucide-react';
 import { useAuth, homeForRole } from '../../lib/auth';
 import { ApiError, get } from '../../lib/api';
 import { Alert, Button, Card, Field, Input } from '../../components/ui';
@@ -17,6 +17,7 @@ export default function Login() {
   const location = useLocation() as { state?: { from?: string } };
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [demoEnabled, setDemoEnabled] = useState(false);
@@ -72,14 +73,25 @@ export default function Login() {
               />
             </Field>
             <Field label="Password" htmlFor="login-password" required>
-              <Input
-                id="login-password"
-                type="password"
-                autoComplete="current-password"
-                placeholder="Enter your password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
+              <div className="relative">
+                <Input
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:text-navy-900"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </Field>
             <Button type="submit" className="w-full" loading={busy} size="lg">
               <LogIn className="h-4 w-4" /> Log in
@@ -136,7 +148,7 @@ export default function Login() {
                   </div>
                   <p className="mt-0.5 text-xs text-slate-600">{a.desc}</p>
                   <p className="mt-1 font-mono text-xs text-slate-500">
-                    {a.email} / {a.password}
+                    {a.email} / {'•'.repeat(a.password.length)}
                   </p>
                 </button>
               ))}

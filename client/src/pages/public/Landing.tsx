@@ -65,11 +65,13 @@ export default function Landing() {
   }, [stats]);
 
   const reportLink = user ? (user.role === 'citizen' ? '/app/citizen/submit' : homeForRole(user.role)) : '/register';
-  const beforeImgs = featuredDetail?.images?.filter((i: any) => i.kind === 'before') || [];
-  const afterImgs = featuredDetail?.images?.filter((i: any) => i.kind === 'after') || [];
-  const hasEvidencePair = beforeImgs.length > 0 && afterImgs.length > 0;
-  const beforeSrc = hasEvidencePair ? beforeImgs[0].url : '/uploads/demo/pothole-before.jpg';
-  const afterSrc = hasEvidencePair ? afterImgs[0].url : '/uploads/demo/pothole-after.jpg';
+  const featuredComplaint = featuredDetail || featured;
+  const beforeImgs = (featuredComplaint?.images || []).filter((i: any) => i.kind === 'before');
+  const afterImgs = (featuredComplaint?.images || []).filter((i: any) => i.kind === 'after');
+  const allImages = featuredComplaint?.images || [];
+  const heroImage = afterImgs[0]?.url || allImages[0]?.url || null;
+  const beforeSrc = beforeImgs[0]?.url || null;
+  const afterSrc = afterImgs[0]?.url || null;
   const quorum = featuredDetail?.verificationRequired || 1;
   const votes = featuredDetail?.verifiedCount || 0;
 
@@ -127,33 +129,39 @@ export default function Landing() {
           <Card className="overflow-hidden shadow-lift">
             <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
               <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Example from JanTrack</span>
-              {featured && <StatusBadge status={featured.status} />}
+              {featuredComplaint && <StatusBadge status={featuredComplaint.status} />}
             </div>
             {loading ? (
               <div className="flex h-72 items-center justify-center">
                 <Spinner className="h-6 w-6" />
               </div>
-            ) : featured ? (
+            ) : featuredComplaint ? (
               <>
                 <div className="relative h-44 w-full bg-slate-100">
-                  <img
-                    src={assetUrl(afterImgs[0]?.url || '/uploads/demo/pothole-after.jpg')}
-                    alt="Repair evidence from a JanTrack complaint"
-                    className="h-full w-full object-cover"
-                  />
+                  {heroImage ? (
+                    <img
+                      src={assetUrl(heroImage)}
+                      alt={`Evidence from ${featuredComplaint?.title || 'a JanTrack complaint'}`}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-slate-100 text-slate-400">
+                      <Camera className="h-10 w-10" />
+                    </div>
+                  )}
                   <span className="absolute left-3 top-3 rounded-full bg-navy-950/75 px-2.5 py-1 text-xs font-medium text-white">
-                    After-repair evidence
+                    {afterImgs.length > 0 ? 'After-repair evidence' : 'Complaint evidence'}
                   </span>
                 </div>
                 <div className="space-y-2.5 p-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-brand-700">{featured.complaintId}</span>
-                    <PriorityBadge priority={featured.priority} />
-                    {featured.isDemo && <Badge className="bg-amber-50 text-amber-800 ring-amber-200">Demo record</Badge>}
+                    <span className="font-mono text-xs font-semibold text-brand-700">{featuredComplaint.complaintId}</span>
+                    <PriorityBadge priority={featuredComplaint.priority} />
+                    {featuredComplaint.isDemo && <Badge className="bg-amber-50 text-amber-800 ring-amber-200">Demo record</Badge>}
                   </div>
-                  <h3 className="text-base font-semibold text-navy-900">{featured.title}</h3>
+                  <h3 className="text-base font-semibold text-navy-900">{featuredComplaint.title}</h3>
                   <p className="text-sm text-slate-600">
-                    {featured.department?.name} · {featured.location?.area || featured.location?.district}
+                    {featuredComplaint.category?.name || featuredComplaint.department?.name} · {featuredComplaint.location?.area || featuredComplaint.location?.district}
                   </p>
                   <div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
@@ -167,7 +175,7 @@ export default function Landing() {
                     </p>
                   </div>
                   <Link
-                    to={`/explore/${featured.id}`}
+                    to={`/explore/${featuredComplaint?.id}`}
                     className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline"
                   >
                     Open public complaint record <ArrowRight className="h-3.5 w-3.5" />
@@ -325,18 +333,18 @@ export default function Landing() {
                 Each status change is written to the complaint history with the previous status, new status, actor,
                 role, timestamp and note. A complaint cannot skip steps, and the server blocks invalid transitions.
               </p>
-              {featured && (
+              {featuredComplaint && (
                 <Card className="mt-6 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold text-brand-700">{featured.complaintId}</span>
-                    <StatusBadge status={featured.status} />
+                    <span className="font-mono text-xs font-semibold text-brand-700">{featuredComplaint.complaintId}</span>
+                    <StatusBadge status={featuredComplaint.status} />
                   </div>
-                  <h3 className="mt-2 text-base font-semibold text-navy-900">{featured.title}</h3>
+                  <h3 className="mt-2 text-base font-semibold text-navy-900">{featuredComplaint.title}</h3>
                   <p className="mt-1 text-sm text-slate-600">
-                    {featured.category?.name} → {featured.department?.name}
+                    {featuredComplaint.category?.name || 'Uncategorised'} → {featuredComplaint.department?.name || 'Department pending'}
                   </p>
                   <Link
-                    to={`/explore/${featured.id}`}
+                    to={`/explore/${featuredComplaint?.id}`}
                     className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline"
                   >
                     View full timeline <ArrowRight className="h-3.5 w-3.5" />
@@ -391,7 +399,13 @@ export default function Landing() {
         <div className="mt-8 grid gap-5 lg:grid-cols-2">
           <Card className="overflow-hidden">
             <div className="relative h-64 bg-slate-100 sm:h-80">
-              <img src={assetUrl(beforeSrc)} alt="Before repair evidence" className="h-full w-full object-cover" />
+              {beforeSrc ? (
+                <img src={assetUrl(beforeSrc)} alt={`Before repair evidence for ${featuredComplaint?.title || 'complaint'}`} className="h-full w-full object-cover" />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-slate-100 text-slate-400">
+                  <Camera className="h-12 w-12" />
+                </div>
+              )}
               <span className="absolute left-3 top-3 rounded-full bg-navy-950/80 px-3 py-1 text-xs font-semibold text-white">
                 Before repair
               </span>
@@ -400,7 +414,13 @@ export default function Landing() {
           </Card>
           <Card className="overflow-hidden ring-1 ring-brand-200">
             <div className="relative h-64 bg-slate-100 sm:h-80">
-              <img src={assetUrl(afterSrc)} alt="After repair evidence" className="h-full w-full object-cover" />
+              {afterSrc ? (
+                <img src={assetUrl(afterSrc)} alt={`After repair evidence for ${featuredComplaint?.title || 'complaint'}`} className="h-full w-full object-cover" />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-slate-100 text-slate-400">
+                  <Camera className="h-12 w-12" />
+                </div>
+              )}
               <span className="absolute left-3 top-3 rounded-full bg-brand-700/95 px-3 py-1 text-xs font-semibold text-white">
                 After repair · department evidence
               </span>
@@ -411,9 +431,9 @@ export default function Landing() {
           </Card>
         </div>
         <p className="mt-3 text-xs text-slate-500">
-          {featuredDetail
-            ? `Example: ${featuredDetail.complaintId} — ${featuredDetail.title}${featuredDetail.isDemo ? ' (demonstration record)' : ''}.`
-            : 'The photos shown are demonstration images used with demo seed records.'}
+          {featuredComplaint
+            ? `Example: ${featuredComplaint.complaintId} — ${featuredComplaint.title}${featuredComplaint.isDemo ? ' (demonstration record)' : ''}.`
+            : 'No complaints available yet.'}
         </p>
       </section>
 

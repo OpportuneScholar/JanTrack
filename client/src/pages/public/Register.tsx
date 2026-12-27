@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { Crosshair, Loader2, Search, UserPlus } from 'lucide-react';
+import { Crosshair, Eye, EyeOff, Loader2, Search, UserPlus } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import { ApiError, get } from '../../lib/api';
 import { Alert, Button, Card, Field, Input } from '../../components/ui';
@@ -85,6 +85,8 @@ export default function Register() {
   const [locating, setLocating] = useState(false);
   const [gpsMessage, setGpsMessage] = useState('');
   const [gpsTone, setGpsTone] = useState<'success' | 'error' | ''>('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -328,10 +330,30 @@ export default function Register() {
             </Field>
           </div>
           <Field label="Password" htmlFor="reg-password" error={fieldErrors.password} hint="At least 8 characters." required>
-            <Input id="reg-password" type="password" autoComplete="new-password" value={form.password} onChange={update('password')} />
+            <div className="relative">
+              <Input id="reg-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={form.password} onChange={update('password')} className="pr-10" />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:text-navy-900"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </Field>
           <Field label="Confirm password" htmlFor="reg-confirm" error={fieldErrors.confirm} required>
-            <Input id="reg-confirm" type="password" autoComplete="new-password" value={form.confirm} onChange={update('confirm')} />
+            <div className="relative">
+              <Input id="reg-confirm" type={showConfirm ? 'text' : 'password'} autoComplete="new-password" value={form.confirm} onChange={update('confirm')} className="pr-10" />
+              <button
+                type="button"
+                onClick={() => setShowConfirm((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:text-navy-900"
+                aria-label={showConfirm ? 'Hide password' : 'Show password'}
+              >
+                {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </Field>
           <Button type="submit" size="lg" className="w-full" loading={busy} disabled={localities.length === 0}>
             <UserPlus className="h-4 w-4" /> Create citizen account
