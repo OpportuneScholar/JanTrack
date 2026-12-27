@@ -9,6 +9,7 @@ interface Locality {
   id: string;
   name: string;
   district?: string;
+  tehsil?: string;
   state?: string;
   pincodes?: string[];
   isActive?: boolean;
@@ -23,6 +24,7 @@ interface Place {
   district: string;
   state: string;
   pincode: string;
+  tehsil?: string;
 }
 
 function normalize(value: string | undefined | null): string {

@@ -43,14 +43,55 @@ async function nominatimFetch(url: string): Promise<any> {
   return response.json();
 }
 
-function toPlace(item: any) {
+/**
+ * Maps a Nominatim address object into JanTrack's place structure.
+ *
+ * Administrative hierarchies differ across countries (and across Indian states).
+ * We therefore resolve fields defensively instead of assuming that `city`,
+ * `town`, `village` or `county` always means "district":
+ *
+ *   - state   : a.state
+ *   - district: a.state_district (reliable for India) -> a.district -> a.county
+ *               (only as a last resort, when no higher-level unit exists)
+ *   - tehsil  : a.county when a separate district is present (India: tehsil/sub-district)
+ *   - area    : the most local unit (suburb/neighbourhood/quarter/hamlet/village/road),
+ *               falling back to city/town/municipality for urban centres.
+ *   - pincode : a.postcode
+ */
+export function toPlace(item: any) {
   const a = item.address || {};
-  const area =
-    a.neighbourhood || a.suburb || a.residential || a.quarter || a.hamlet || a.village || a.road || '';
-  const district = a.city_district || a.district || a.county || a.city || a.town || a.municipality || '';
+
   const state = a.state || '';
+
+  // District resolution: prefer the explicit district-level fields.
+  let district = a.state_district || a.district || '';
+  let tehsil = '';
+
+  if (a.county) {
+    if (district && district !== a.county) {
+      // A separate district exists, so county is the tehsil/sub-district (India).
+      tehsil = a.county;
+    } else if (!district) {
+      // No district-level field; county acts as the district.
+      district = a.county;
+    }
+  }
+
+  // Last-resort fallback for regions where Nominatim only exposes city/town.
+  if (!district) {
+    district = a.city_district || a.city || a.town || a.municipality || '';
+  }
+
+  const area =
+    a.suburb || a.neighbourhood || a.quarter || a.hamlet || a.residential ||
+    a.village || a.road || a.city || a.town || a.municipality || '';
+
   const pincode = a.postcode || '';
-  const address = item.display_name || [a.house_number, a.road, area, district, state, pincode].filter(Boolean).join(', ');
+
+  const address = item.display_name || [a.house_number, a.road, area, tehsil, district, state, pincode]
+    .filter(Boolean)
+    .join(', ');
+
   return {
     lat: Number(item.lat),
     lng: Number(item.lon),
@@ -60,6 +101,7 @@ function toPlace(item: any) {
     district,
     state,
     pincode,
+    tehsil,
   };
 }
 

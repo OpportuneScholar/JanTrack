@@ -207,4 +207,5 @@ export interface Place {
   district: string;
   state: string;
   pincode: string;
+  tehsil?: string;
 }

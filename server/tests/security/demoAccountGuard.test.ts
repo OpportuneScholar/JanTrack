@@ -37,9 +37,15 @@ describe('Production demo account protection', () => {
   });
 
   it('rejects existing demo sessions in production when DEMO_MODE is off', async () => {
-    env.isProd = true;
+    env.isProd = false;
     env.demoMode = false;
     const admin = await loginAs(ADMIN.email, ADMIN.password);
+    expect((await admin.get('/api/admin/dashboard')).status).toBe(200);
+
+    env.isProd = true;
+    env.demoMode = false;
+
+    expect((await admin.get('/api/auth/me')).status).toBe(401);
     expect((await admin.get('/api/admin/dashboard')).status).toBe(401);
     expect((await admin.get('/api/admin/users')).status).toBe(401);
   });

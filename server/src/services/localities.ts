@@ -32,6 +32,7 @@ export function serializeLocality(l: any) {
     id: String(l._id),
     name: l.name,
     district: l.district || '',
+    tehsil: l.tehsil || '',
     state: l.state || '',
     pincodes: l.pincodes || [],
     center: l.center || null,
@@ -68,7 +69,7 @@ export async function listActiveLocalities(q?: string) {
   const filter: Record<string, any> = { isActive: true };
   if (q && q.trim()) {
     const rx = new RegExp(escapeRegex(q.trim()), 'i');
-    filter.$or = [{ name: rx }, { district: rx }, { state: rx }, { pincodes: rx }];
+    filter.$or = [{ name: rx }, { district: rx }, { tehsil: rx }, { state: rx }, { pincodes: rx }];
   }
   return Locality.find(filter).sort({ name: 1 }).limit(200).lean();
 }

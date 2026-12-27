@@ -20,6 +20,7 @@ interface Locality {
   id: string;
   name: string;
   district: string;
+  tehsil: string;
   state: string;
   pincodes: string[];
   isActive: boolean;
@@ -33,7 +34,7 @@ export default function AdminLocalities() {
   const [items, setItems] = useState<Locality[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [form, setForm] = useState({ name: '', district: '', state: '', pincodes: '', isActive: true });
+  const [form, setForm] = useState({ name: '', district: '', tehsil: '', state: '', pincodes: '', isActive: true });
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -66,12 +67,13 @@ export default function AdminLocalities() {
       await post('/admin/localities', {
         name: form.name.trim(),
         district: form.district.trim(),
+        tehsil: form.tehsil.trim(),
         state: form.state.trim(),
         pincodes: form.pincodes.split(',').map((p) => p.trim()).filter(Boolean),
         isActive: form.isActive,
       });
       toast.success('Locality created.');
-      setForm({ name: '', district: '', state: '', pincodes: '', isActive: true });
+      setForm({ name: '', district: '', tehsil: '', state: '', pincodes: '', isActive: true });
       await load();
     } catch (err: any) {
       setFormError(err?.message || 'Could not create locality.');
@@ -109,7 +111,7 @@ export default function AdminLocalities() {
                   <div>
                     <p className="font-medium text-navy-900">{l.name}</p>
                     <p className="text-xs text-slate-500">
-                      {l.district || '—'}{l.state ? `, ${l.state}` : ''} · PIN {l.pincodes.join(', ') || '—'} · {l.userCount || 0} citizens · {l.complaintCount || 0} complaints
+                      {l.district || '—'}{l.tehsil ? ` / ${l.tehsil}` : ''}{l.state ? `, ${l.state}` : ''} · PIN {l.pincodes.join(', ') || '—'} · {l.userCount || 0} citizens · {l.complaintCount || 0} complaints
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -140,6 +142,9 @@ export default function AdminLocalities() {
             </Field>
             <Field label="District / city" htmlFor="loc-district">
               <Input id="loc-district" value={form.district} onChange={(e) => setForm({ ...form, district: e.target.value })} />
+            </Field>
+            <Field label="Tehsil / sub-district (optional)" htmlFor="loc-tehsil">
+              <Input id="loc-tehsil" value={form.tehsil} onChange={(e) => setForm({ ...form, tehsil: e.target.value })} />
             </Field>
             <Field label="State" htmlFor="loc-state">
               <Input id="loc-state" value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} />

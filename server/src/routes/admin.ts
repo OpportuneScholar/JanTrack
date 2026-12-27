@@ -1238,6 +1238,7 @@ router.get(
 const localitySchemaInput = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters.').max(120),
   district: z.string().trim().max(120).optional().default(''),
+  tehsil: z.string().trim().max(120).optional().default(''),
   state: z.string().trim().max(120).optional().default(''),
   pincodes: z.union([z.array(z.string()), z.string()]).optional().default([]),
   center: z
@@ -1260,7 +1261,7 @@ router.get(
     if (req.query.includeInactive !== 'true') filter.isActive = true;
     if (req.query.q && typeof req.query.q === 'string' && req.query.q.trim()) {
       const rx = new RegExp(escapeRegex(req.query.q.trim()), 'i');
-      filter.$or = [{ name: rx }, { district: rx }, { state: rx }];
+      filter.$or = [{ name: rx }, { district: rx }, { tehsil: rx }, { state: rx }];
     }
     const [localities, userCounts, complaintCounts] = await Promise.all([
       Locality.find(filter).sort({ name: 1 }).limit(500).lean(),
@@ -1289,6 +1290,7 @@ router.post(
     const doc = await Locality.create({
       name: input.name,
       district: input.district,
+      tehsil: input.tehsil,
       state: input.state,
       pincodes: normalizePincodes(input.pincodes),
       center: input.center ? { type: 'Point', coordinates: [input.center.lng, input.center.lat] } : { type: 'Point', coordinates: [0, 0] },
@@ -1311,6 +1313,7 @@ router.patch(
     if (!doc) throw new ApiError(404, 'Locality not found.', 'NOT_FOUND');
     if (input.name !== undefined) doc.name = input.name;
     if (input.district !== undefined) doc.district = input.district;
+    if (input.tehsil !== undefined) doc.tehsil = input.tehsil;
     if (input.state !== undefined) doc.state = input.state;
     if (input.pincodes !== undefined) doc.pincodes = normalizePincodes(input.pincodes);
     if (input.center !== undefined) doc.center = { type: 'Point', coordinates: [input.center.lng, input.center.lat] } as any;

@@ -4,6 +4,7 @@ export interface ILocality {
   _id: Types.ObjectId;
   name: string;
   district: string;
+  tehsil: string;
   state: string;
   pincodes: string[];
   center: { type: 'Point'; coordinates: [number, number] };
@@ -20,6 +21,7 @@ const localitySchema = new Schema<ILocality>(
   {
     name: { type: String, required: true, trim: true, maxlength: 120 },
     district: { type: String, trim: true, maxlength: 120, default: '' },
+    tehsil: { type: String, trim: true, maxlength: 120, default: '' },
     state: { type: String, trim: true, maxlength: 120, default: '' },
     pincodes: { type: [String], default: [] },
     center: {
