@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { Clock, MapPin, Menu, RefreshCw, X } from 'lucide-react';
 import { useAuth, homeForRole } from '../lib/auth';
+import { useLocationContext } from '../lib/location';
 import { Button } from './ui';
 
 export function Logo({ light = false }: { light?: boolean }) {
@@ -24,6 +25,78 @@ const NAV_LINKS = [
   { to: '/explore', label: 'Explore Complaints' },
   { to: '/about', label: 'About' },
 ];
+
+function useLiveTime() {
+  const [now, setNow] = useState(new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 60000);
+    return () => window.clearInterval(id);
+  }, []);
+  return now;
+}
+
+function LiveInfo({ compact = false }: { compact?: boolean }) {
+  const { status, place, requestLocation } = useLocationContext();
+  const now = useLiveTime();
+  const timeStr = now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true });
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  const locationText =
+    status === 'detecting'
+      ? 'Detecting location…'
+      : status === 'denied' || status === 'unavailable' || status === 'error'
+        ? 'Location unavailable'
+        : place
+          ? [place.area, place.district].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ') || 'Location unavailable'
+          : 'Detecting location…';
+
+  if (compact) {
+    return (
+      <div className="flex flex-col gap-2 border-t border-slate-200 pt-3 text-xs text-slate-600">
+        <div className="flex items-center gap-2">
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-brand-700" />
+          <span className="truncate">{locationText}</span>
+          <button
+            type="button"
+            onClick={() => requestLocation(true)}
+            className="ml-auto rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-navy-900"
+            aria-label="Refresh location"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        <div className="flex items-center gap-2">
+          <Clock className="h-3.5 w-3.5 shrink-0 text-brand-700" />
+          <span>{timeStr}</span>
+          {tz && <span className="text-slate-400">({tz})</span>}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="hidden items-center gap-3 md:flex">
+      <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700">
+        <MapPin className="h-3.5 w-3.5 shrink-0 text-brand-700" />
+        <span className="max-w-[160px] truncate">{locationText}</span>
+        <button
+          type="button"
+          onClick={() => requestLocation(true)}
+          className="rounded-md p-0.5 text-slate-500 hover:text-navy-900"
+          aria-label={status === 'denied' ? 'Enable location' : 'Refresh location'}
+          title={status === 'denied' ? 'Enable location' : 'Refresh location'}
+        >
+          {status === 'denied' ? <MapPin className="h-3 w-3" /> : <RefreshCw className="h-3 w-3" />}
+        </button>
+      </div>
+      <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700">
+        <Clock className="h-3.5 w-3.5 shrink-0 text-brand-700" />
+        <span>{timeStr}</span>
+        {tz && <span className="text-slate-400">{tz.split('/').pop()?.replace('_', ' ')}</span>}
+      </div>
+    </div>
+  );
+}
 
 export default function PublicLayout() {
   const { user } = useAuth();
@@ -52,6 +125,7 @@ export default function PublicLayout() {
               </NavLink>
             ))}
           </nav>
+          <LiveInfo />
           <div className="hidden items-center gap-2 md:flex">
             {user ? (
               <Link to={homeForRole(user.role)}>
@@ -95,6 +169,7 @@ export default function PublicLayout() {
                   {l.label}
                 </NavLink>
               ))}
+              <LiveInfo compact />
               <div className="mt-2 flex gap-2 border-t border-slate-200 pt-3">
                 {user ? (
                   <Link to={homeForRole(user.role)} className="flex-1" onClick={() => setOpen(false)}>

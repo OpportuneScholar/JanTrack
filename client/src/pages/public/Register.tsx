@@ -1,7 +1,8 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Crosshair, Eye, EyeOff, Loader2, Search, UserPlus } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
+import { useLocationContext } from '../../lib/location';
 import { ApiError, get } from '../../lib/api';
 import { Alert, Button, Card, Field, Input } from '../../components/ui';
 
@@ -83,12 +84,22 @@ export default function Register() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [localityLoading, setLocalityLoading] = useState(true);
+  const autoAppliedRef = useRef(false);
   const [localityError, setLocalityError] = useState('');
   const [locating, setLocating] = useState(false);
   const [gpsMessage, setGpsMessage] = useState('');
   const [gpsTone, setGpsTone] = useState<'success' | 'error' | ''>('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const locationCtx = useLocationContext();
+  const detectedPlace = locationCtx.place;
+
+  useEffect(() => {
+    if (!localities.length || !detectedPlace || autoAppliedRef.current) return;
+    autoAppliedRef.current = true;
+    applyPlace(detectedPlace);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [localities, detectedPlace]);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,6 +138,33 @@ export default function Register() {
   const update = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
 
+  const applyPlace = (place: Place) => {
+    const match = findMatchingLocality(place, localities);
+    if (match) {
+      setForm((f) => ({
+        ...f,
+        localityId: match.id,
+        district: place.district || match.district || f.district,
+        pincode: place.pincode || (match.pincodes && match.pincodes[0]) || f.pincode,
+      }));
+      setGpsMessage(
+        `Location detected. We matched your area to "${match.name}". Review the selection and submit. Location is not proof of residence.`
+      );
+      setGpsTone('success');
+    } else {
+      setGpsMessage(
+        'Location detected, but no matching locality was found. Please search and select your locality manually. Location is not proof of residence.'
+      );
+      setGpsTone('error');
+      if (place.district) {
+        setForm((f) => ({ ...f, district: f.district || place.district }));
+      }
+      if (place.pincode) {
+        setForm((f) => ({ ...f, pincode: f.pincode || place.pincode }));
+      }
+    }
+  };
+
   const useMyLocation = () => {
     setGpsMessage('');
     setGpsTone('');
@@ -145,33 +183,7 @@ export default function Register() {
             `/location/reverse?lat=${latitude}&lng=${longitude}`
           );
           const place = data.place;
-          const match = findMatchingLocality(place, localities);
-          if (match) {
-            setForm((f) => ({
-              ...f,
-              localityId: match.id,
-              district: place.district || match.district || f.district,
-              pincode: place.pincode || (match.pincodes && match.pincodes[0]) || f.pincode,
-            }));
-            setGpsMessage(
-              `Location detected. We matched your area to "${match.name}". Review the selection and submit. Location is not proof of residence.`
-            );
-            setGpsTone('success');
-          } else {
-            setGpsMessage(
-              'Location detected, but no matching locality was found. Please search and select your locality manually. Location is not proof of residence.'
-            );
-            setGpsTone('error');
-          }
-          // Populate district/PIN only when reliable data is available.
-          if (!match) {
-            if (place.district) {
-              setForm((f) => ({ ...f, district: f.district || place.district }));
-            }
-            if (place.pincode) {
-              setForm((f) => ({ ...f, pincode: f.pincode || place.pincode }));
-            }
-          }
+          applyPlace(place);
         } catch (err: any) {
           setGpsMessage(
             err instanceof ApiError
