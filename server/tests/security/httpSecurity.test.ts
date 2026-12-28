@@ -29,7 +29,7 @@ describe('HTTP security baseline', () => {
   it('allows same-origin state-changing requests', async () => {
     const response = await supertest(app)
       .post('/api/auth/logout')
-      .set('Origin', 'https://jantrack-pq2k.onrender.com')
+      .set('Origin', 'http://localhost:5173')
       .send({});
     expect(response.status).toBe(200);
   });
