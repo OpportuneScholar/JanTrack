@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth';
 import { assertValidImages, upload } from '../middleware/upload';
-import { analyzeComplaint } from '../services/ai';
+import { analyzeComplaint, createAiAttestation } from '../services/ai';
 import { asyncHandler } from '../utils/errors';
 import { parseWith } from '../utils/validate';
 
@@ -27,7 +27,7 @@ router.post(
     const files = assertValidImages(req.files as Express.Multer.File[] | undefined);
     const image = files[0] ? { buffer: files[0].buffer, mimetype: files[0].mimetype } : undefined;
 
-    const analysis = await analyzeComplaint({
+    const analysisInput = {
       title: data.title,
       description: data.description,
       address: data.address || undefined,
@@ -36,9 +36,11 @@ router.post(
       state: data.state || undefined,
       pincode: data.pincode || undefined,
       image,
-    });
+    };
+    const analysis = await analyzeComplaint(analysisInput);
+    const attestation = createAiAttestation(req.user!.id, analysisInput, analysis);
 
-    res.json({ analysis });
+    res.json({ analysis, attestation });
   })
 );
 
