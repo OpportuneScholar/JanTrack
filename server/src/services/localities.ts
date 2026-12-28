@@ -72,8 +72,8 @@ export async function listActiveLocalities(q?: string) {
   const filter: Record<string, any> = { isActive: true };
   if (q && q.trim()) {
     // Match spacing and hyphen variations such as "Gomtinagar" vs "Gomti Nagar".
-    const compact = q.trim().replace(/\\s+/g, '').replace(/[-_.]/g, '');
-    const flexible = compact.split('').map((char) => escapeRegex(char)).join('\\\\s*');
+    const compact = q.trim().replaceAll(' ', '').replaceAll('-', '').replaceAll('_', '').replaceAll('.', '');
+    const flexible = compact.split('').map((char) => escapeRegex(char)).join(String.fromCharCode(92) + 's*');
     const rx = new RegExp(flexible, 'i');
     filter.$or = [{ name: rx }, { district: rx }, { tehsil: rx }, { state: rx }, { pincodes: rx }];
   }
