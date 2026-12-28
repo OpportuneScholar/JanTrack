@@ -11,6 +11,8 @@ export interface ILocality {
   boundary?: { type: 'Polygon'; coordinates: number[][][] } | null;
   isActive: boolean;
   isDemo: boolean;
+  kind: 'locality' | 'subdistrict';
+  lgdCode?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -31,12 +33,15 @@ const localitySchema = new Schema<ILocality>(
     boundary: { type: Schema.Types.Mixed, default: null },
     isActive: { type: Boolean, default: true, index: true },
     isDemo: { type: Boolean, default: false },
+    kind: { type: String, enum: ['locality', 'subdistrict'], default: 'locality', index: true },
+    lgdCode: { type: String, trim: true, maxlength: 12, sparse: true },
   },
   { timestamps: true }
 );
 
 localitySchema.index({ name: 1, district: 1, state: 1 }, { unique: true });
 localitySchema.index({ center: '2dsphere' });
+localitySchema.index({ lgdCode: 1 }, { unique: true, sparse: true });
 
 import { scopedModel } from '../db/demoScope';
 
