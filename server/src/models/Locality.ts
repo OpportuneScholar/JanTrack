@@ -34,7 +34,7 @@ const localitySchema = new Schema<ILocality>(
     isActive: { type: Boolean, default: true, index: true },
     isDemo: { type: Boolean, default: false },
     kind: { type: String, enum: ['locality', 'subdistrict'], default: 'locality', index: true },
-    lgdCode: { type: String, trim: true, maxlength: 12, sparse: true },
+    lgdCode: { type: String, trim: true, maxlength: 12 },
   },
   { timestamps: true }
 );
