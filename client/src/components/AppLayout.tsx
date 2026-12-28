@@ -7,7 +7,6 @@ import {
   ClipboardList,
   Database,
   FileWarning,
-  Layers,
   LayoutDashboard,
   LogOut,
   Map as MapIcon,
@@ -15,8 +14,6 @@ import {
   Menu,
   PlusCircle,
   Settings,
-  ShieldAlert,
-  Timer,
   UserRound,
   Users,
   X,
@@ -51,7 +48,6 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { to: '/app/officer/complaints', label: 'Assigned Complaints', icon: ClipboardList },
     { to: '/app/officer/performance', label: 'Reports', icon: BarChart3 },
     { to: '/app/notifications', label: 'Notifications', icon: Bell },
-    { to: '/app/profile', label: 'Profile', icon: UserRound },
   ],
   frontline: [
     { to: '/app/frontline', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -92,11 +88,16 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center border-b border-slate-200 px-4">
-        <Logo />
+      <div className="flex h-20 shrink-0 items-center border-b border-slate-200/80 px-5">
+        <Logo size="sidebar" />
       </div>
-      <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4" aria-label="Dashboard navigation">
-        <p className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{ROLE_LABEL[user.role]}</p>
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Dashboard navigation">
+        <div className="mb-3 flex items-center justify-between px-3">
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Workspace</p>
+          <span className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            {ROLE_LABEL[user.role]}
+          </span>
+        </div>
         {items.map((item) => (
           <NavLink
             key={item.to}
@@ -104,43 +105,33 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             end={item.end}
             onClick={onNavigate}
             className={({ isActive }) =>
-              `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                isActive ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-100 hover:text-navy-900'
+              `relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/40 ${
+                isActive ? 'bg-brand-50 text-brand-800 shadow-[inset_3px_0_0_0_#14806f]' : 'text-slate-600 hover:bg-slate-100/90 hover:text-navy-900'
               }`
             }
           >
-            <item.icon className="h-4 w-4 shrink-0" />
+            <item.icon className="h-[18px] w-[18px] shrink-0 opacity-90" />
             {item.label}
           </NavLink>
         ))}
-        <div className="mt-4 border-t border-slate-200 pt-3">
-          <NavLink
-            to="/app/notifications"
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                isActive ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-100 hover:text-navy-900'
-              }`
-            }
-          >
-            <Bell className="h-4 w-4 shrink-0" /> Notifications
-          </NavLink>
+        <div className="mt-4 border-t border-slate-200/80 pt-3">
+          <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">Account</p>
           <NavLink
             to="/app/profile"
             onClick={onNavigate}
             className={({ isActive }) =>
-              `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                isActive ? 'bg-brand-50 text-brand-800' : 'text-slate-600 hover:bg-slate-100 hover:text-navy-900'
+              `flex min-h-10 items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/40 ${
+                isActive ? 'bg-brand-50 text-brand-800 shadow-[inset_3px_0_0_0_#14806f]' : 'text-slate-600 hover:bg-slate-100/90 hover:text-navy-900'
               }`
             }
           >
-            <UserRound className="h-4 w-4 shrink-0" /> Profile
+            <UserRound className="h-[18px] w-[18px] shrink-0 opacity-90" /> Profile
           </NavLink>
         </div>
       </nav>
-      <div className="border-t border-slate-200 p-3">
-        <div className="mb-2 flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">
+      <div className="shrink-0 border-t border-slate-200/80 bg-white p-3">
+        <div className="mb-2 flex items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-600 to-brand-800 text-xs font-bold text-white shadow-sm ring-2 ring-white">
             {initials(user.name)}
           </span>
           <div className="min-w-0">
@@ -150,7 +141,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         </div>
         <button
           onClick={handleLogout}
-          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-700"
+          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40"
         >
           <LogOut className="h-4 w-4" /> Log out
         </button>
@@ -204,7 +195,7 @@ export default function AppLayout() {
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-slate-200 bg-white lg:block">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-slate-200/80 bg-white shadow-[1px_0_0_rgba(15,23,42,0.02)] lg:block">
         <SidebarContent />
       </aside>
 
@@ -227,10 +218,10 @@ export default function AppLayout() {
 
       <div className="lg:pl-64">
         <div className="sticky top-0 z-30">
-        <header className="flex h-14 items-center gap-1.5 border-b border-slate-200 bg-white/95 px-2 backdrop-blur sm:gap-3 sm:px-6 lg:h-16 lg:px-4">
+        <header className="flex h-14 items-center gap-1.5 border-b border-slate-200/80 bg-white/95 px-2 shadow-[0_1px_0_rgba(15,23,42,0.02)] backdrop-blur-xl sm:gap-3 sm:px-6 lg:h-[72px] lg:px-6 xl:px-8">
           {/* Mobile/tablet header: logo, location, live time, date, menu all in one row */}
           <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2 lg:hidden">
-            <Logo />
+            <Logo size="compact" />
             <div className="ml-auto flex min-w-0 flex-1 items-center justify-end">
               <LiveInfo compact />
             </div>
@@ -245,8 +236,8 @@ export default function AppLayout() {
             </button>
           </div>
           {/* Desktop header keeps the existing workspace controls */}
-          <div className="hidden flex-1 items-center gap-3 lg:flex">
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+          <div className="hidden min-w-0 flex-1 items-center gap-3 lg:flex">
+            <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold tracking-wide text-slate-600">
               <Database className="h-3.5 w-3.5" />
               {ROLE_LABEL[user.role]} workspace
             </span>
@@ -255,13 +246,13 @@ export default function AppLayout() {
             <LiveInfo className="hidden items-center gap-2 lg:flex" />
             <Link
               to="/explore"
-              className="inline-block rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
+              className="inline-flex items-center rounded-xl px-3 py-2 text-[13px] font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-navy-900"
             >
               Public explorer
             </Link>
             <Link
               to="/app/notifications"
-              className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+              className="relative rounded-xl p-2.5 text-slate-600 transition-colors hover:bg-brand-50 hover:text-brand-800"
               aria-label={`Notifications, ${unread} unread`}
             >
               <Bell className="h-5 w-5" />
@@ -272,7 +263,7 @@ export default function AppLayout() {
               )}
             </Link>
             <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-brand-600 to-brand-800 text-xs font-bold text-white shadow-sm ring-2 ring-white">
                 {initials(user.name)}
               </span>
               <div className="hidden leading-tight xl:block">
@@ -282,7 +273,7 @@ export default function AppLayout() {
             </div>
             <button
               onClick={handleLogout}
-              className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700"
+              className="rounded-xl p-2.5 text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-700"
               title="Log out"
               aria-label="Log out"
             >
@@ -291,7 +282,7 @@ export default function AppLayout() {
           </div>
         </header>
         </div>
-        <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main className="mx-auto min-h-[calc(100vh-72px)] w-full max-w-[1440px] px-4 py-6 sm:px-6 sm:py-7 lg:px-8 lg:py-8">
           <Outlet />
         </main>
       </div>
