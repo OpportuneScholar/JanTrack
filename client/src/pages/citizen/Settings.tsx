@@ -3,7 +3,22 @@ import { KeyRound, MapPin, Save, Search, ShieldCheck } from 'lucide-react';
 import { get, patch, post } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useToast } from '../../lib/toast';
-import { Alert, Button, Card, CardHeader, Field, Input, PageHeader } from '../../components/ui';
+import { Alert, Badge, Button, Card, CardHeader, Field, Input, PageHeader } from '../../components/ui';
+
+interface ResidenceHistoryItem {
+  id: string;
+  status: string;
+  note?: string;
+  decisionNote?: string;
+  requestedAt?: string;
+  reviewedByName?: string | null;
+  reviewedAt?: string | null;
+}
+
+interface ResidenceState {
+  status: 'unverified' | 'pending' | 'verified' | 'rejected';
+  history: ResidenceHistoryItem[];
+}
 
 export default function Settings() {
   const { user, refresh } = useAuth();
@@ -13,7 +28,7 @@ export default function Settings() {
   const [localities, setLocalities] = useState<any[]>([]);
   const [localityQuery, setLocalityQuery] = useState('');
   const [profile, setProfile] = useState({ name: '', phone: '' });
-  const [savingProfile, setSavingProfile] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);\n\n  const [residence, setResidence] = useState<ResidenceState | null>(null);\n  const [residenceNote, setResidenceNote] = useState('');\n  const [residenceLoading, setResidenceLoading] = useState(false);\n  const [requestingResidence, setRequestingResidence] = useState(false);
 
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '', confirm: '' });
   const [pwErrors, setPwErrors] = useState<Record<string, string>>({});
@@ -23,6 +38,53 @@ export default function Settings() {
   useEffect(() => {
     get('/meta/localities').then((d) => setLocalities(d.localities || [])).catch(() => setLocalities([]));
   }, []);
+
+  useEffect(() => {
+    if (user?.role !== 'citizen') {
+      setResidence(null);
+      return;
+    }
+    let active = true;
+    setResidenceLoading(true);
+    get<ResidenceState>('/auth/residence')
+      .then((data) => {
+        if (active) setResidence(data);
+      })
+      .catch((err: any) => {
+        if (active) toast.error(err?.message || 'Could not load your residence-check status.');
+      })
+      .finally(() => {
+        if (active) setResidenceLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.role]);
+
+  const refreshResidence = async () => {
+    try {
+      const data = await get<ResidenceState>('/auth/residence');
+      setResidence(data);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not refresh your residence-check status.');
+    }
+  };
+
+  const requestResidence = async () => {
+    setRequestingResidence(true);
+    try {
+      const result = await post<{ message: string }>('/auth/residence/request', {
+        note: residenceNote.trim() || undefined,
+      });
+      setResidenceNote('');
+      toast.success(result.message || 'Residence check requested.');
+      await refreshResidence();
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not request a residence check.');
+    } finally {
+      setRequestingResidence(false);
+    }
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -59,6 +121,7 @@ export default function Settings() {
         },
       });
       await refresh();
+      if (user.role === 'citizen') await refreshResidence();
       toast.success('Default location and contact details saved.');
     } catch (err: any) {
       toast.error(err?.message || 'Could not save your details.');
@@ -172,6 +235,89 @@ export default function Settings() {
             </div>
           </form>
         </Card>
+
+        {user?.role === 'citizen' && (
+          <Card>
+            <CardHeader
+              title="Residence verification"
+              description="Your locality may require an approved residence check before you can verify another citizen's repair. This is a JanTrack participation check, not legal identity verification."
+              icon={ShieldCheck}
+            />
+            <div className="space-y-4 p-5">
+              {residenceLoading ? (
+                <p className="text-sm text-slate-500">Loading residence-check status…</p>
+              ) : residence ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium text-navy-900">Current status</span>
+                    <Badge
+                      className={
+                        residence.status === 'verified'
+                          ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+                          : residence.status === 'pending'
+                            ? 'bg-amber-50 text-amber-800 ring-amber-200'
+                            : 'bg-slate-100 text-slate-700 ring-slate-200'
+                      }
+                    >
+                      {residence.status === 'verified'
+                        ? 'Verified'
+                        : residence.status === 'pending'
+                          ? 'Pending review'
+                          : residence.status === 'rejected'
+                            ? 'Not verified'
+                            : 'Not requested'}
+                    </Badge>
+                  </div>
+
+                  {residence.status === 'verified' ? (
+                    <Alert tone="success">Your registered locality has an approved residence check.</Alert>
+                  ) : residence.status === 'pending' ? (
+                    <Alert tone="info">Your request is waiting for an administrator to review it. You do not need to submit it again.</Alert>
+                  ) : (
+                    <div className="space-y-3">
+                      <p className="text-sm text-slate-600">
+                        {residence.status === 'rejected'
+                          ? 'Your previous request was not approved. You can submit a new request with updated details.'
+                          : 'No residence check is approved for your account yet. Request an offline check from the JanTrack administrator.'}
+                      </p>
+                      <Field label="Optional note for the administrator" htmlFor="residence-note">
+                        <Input
+                          id="residence-note"
+                          maxLength={1000}
+                          placeholder="Add a short note about your locality (optional)"
+                          value={residenceNote}
+                          onChange={(e) => setResidenceNote(e.target.value)}
+                        />
+                      </Field>
+                      <Button type="button" onClick={requestResidence} loading={requestingResidence}>
+                        Request residence check
+                      </Button>
+                    </div>
+                  )}
+
+                  {residence.history.length > 0 && (
+                    <div className="border-t border-slate-200 pt-3">
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Recent requests</p>
+                      <ul className="space-y-2">
+                        {residence.history.slice(0, 3).map((item) => (
+                          <li key={item.id} className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                            <span className="font-semibold text-navy-900">
+                              {item.status === 'verified' ? 'Approved' : item.status === 'pending' ? 'Pending' : 'Closed / not approved'}
+                            </span>
+                            {item.decisionNote && <p className="mt-1">{item.decisionNote}</p>}
+                            {item.note && <p className="mt-1">Your note: {item.note}</p>}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <Alert tone="warning">Residence-check status is unavailable. Refresh the page to try again.</Alert>
+              )}
+            </div>
+          </Card>
+        )}
 
         <Card>
           <CardHeader title="Change password" description="Use at least 8 characters. You stay logged in on this device." icon={KeyRound} />
