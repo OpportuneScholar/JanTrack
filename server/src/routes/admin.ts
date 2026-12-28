@@ -462,6 +462,7 @@ router.post(
       phone: input.phone || undefined,
       isActive: true,
       isDemo: false,
+      mustChangePassword: true,
     });
     await logAudit({ req, actor: admin, action: 'user.created', entityType: 'User', entityId: String(user._id), details: { email: input.email, role: input.role, departmentId: input.departmentId || null } });
     const populated = await User.findById(user._id).populate('department', 'name code').lean();
