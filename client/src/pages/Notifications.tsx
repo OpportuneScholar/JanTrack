@@ -69,7 +69,7 @@ export default function Notifications() {
   const items: NotificationItem[] = data?.items || [];
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="jt-page-enter mx-auto w-full max-w-4xl">
       <PageHeader
         eyebrow="Notifications"
         title="Your notifications"
@@ -81,21 +81,14 @@ export default function Notifications() {
         }
       />
 
-      <div className="mb-4 flex items-center gap-2">
-        <button
-          onClick={() => { setTab('all'); setPage(1); }}
-          className={`rounded-lg px-3 py-1.5 text-sm font-medium ${tab === 'all' ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'}`}
-        >
+      <div className="mb-5 inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-white p-1 shadow-sm" role="tablist" aria-label="Notification filter">
+        <button role="tab" aria-selected={tab === 'all'} onClick={() => { setTab('all'); setPage(1); }} className={tab === 'all' ? 'rounded-lg bg-brand-700 px-4 py-2 text-[13px] font-semibold text-white shadow-sm' : 'rounded-lg px-4 py-2 text-[13px] font-semibold text-slate-600 hover:bg-slate-50'}>
           All
         </button>
-        <button
-          onClick={() => { setTab('unread'); setPage(1); }}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium ${tab === 'unread' ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'}`}
-        >
-          Unread {data && <span className={`rounded-full px-1.5 text-xs ${tab === 'unread' ? 'bg-white/20' : 'bg-slate-100'}`}>{data.unreadCount}</span>}
+        <button role="tab" aria-selected={tab === 'unread'} onClick={() => { setTab('unread'); setPage(1); }} className={tab === 'unread' ? 'inline-flex items-center gap-2 rounded-lg bg-brand-700 px-4 py-2 text-[13px] font-semibold text-white shadow-sm' : 'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold text-slate-600 hover:bg-slate-50'}>
+          Unread {data && <span className={tab === 'unread' ? 'min-w-5 rounded-full bg-white/20 px-1.5 py-0.5 text-[11px] text-white' : 'min-w-5 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600'}>{data.unreadCount}</span>}
         </button>
       </div>
-
       {loading ? (
         <PageLoader label="Loading notifications…" />
       ) : error ? (
