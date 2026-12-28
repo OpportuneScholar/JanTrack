@@ -5,11 +5,9 @@ import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
-import mongoose from 'mongoose';
-import { env, geminiEnabled } from './config/env';
+import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middleware/error';
 import { demoLoginScope, demoRequestScope } from './middleware/demoRequest';
-import { storageMode } from './services/storage';
 import authRoutes from './routes/auth';
 import aiRoutes from './routes/ai';
 import locationRoutes from './routes/location';
@@ -42,6 +40,9 @@ export function createApp() {
   app.use(
     helmet({
       contentSecurityPolicy: false,
+      // The application is never intended to be embedded by another site.
+      frameguard: { action: 'deny' },
+      hsts: { maxAge: 31536000, includeSubDomains: false, preload: false },
       crossOriginResourcePolicy: { policy: 'cross-origin' },
       // Google Identity Services opens a popup and returns the credential to
       // this page with postMessage. The default "same-origin" policy removes
@@ -80,12 +81,12 @@ export function createApp() {
 
   const apiLimiter = buildRateLimiter({
     windowMs: 15 * 60 * 1000,
-    limit: 1200,
+    limit: 600,
     message: 'Too many requests. Please wait a few minutes and try again.',
   });
   const authLimiter = buildRateLimiter({
     windowMs: 15 * 60 * 1000,
-    limit: 40,
+    limit: 15,
     message: 'Too many login or registration attempts. Please wait 15 minutes and try again.',
   });
   const aiLimiter = buildRateLimiter({
@@ -105,6 +106,13 @@ export function createApp() {
   });
 
   app.use('/api', apiLimiter);
+  // API responses can contain personal and complaint data; prevent browser and
+  // intermediary caches from retaining authenticated or sensitive responses.
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
 
   // Isolated demo database scoping. Normal production requests are untouched.
   app.use('/api/auth/login', demoLoginScope);
@@ -124,14 +132,9 @@ export function createApp() {
   );
 
   app.get('/api/health', (_req, res) => {
-    res.json({
-      status: 'ok',
-      service: 'JanTrack API',
-      time: new Date().toISOString(),
-      database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-      storage: storageMode(),
-      ai: geminiEnabled ? 'gemini' : 'keyword-fallback',
-    });
+    // Keep platform health checks useful without exposing internal dependency
+    // state, storage implementation, or enabled AI provider to anonymous users.
+    res.json({ status: 'ok', time: new Date().toISOString() });
   });
 
   app.use('/api/auth', authLimiter, authRoutes);
