@@ -36,6 +36,11 @@ jobs:
       - name: Install server dependencies
         run: npm ci --prefix server
 
+      - name: Audit production dependencies
+        run: |
+          npm audit --omit=dev --audit-level=high --prefix server
+          npm audit --omit=dev --audit-level=high --prefix client
+
       - name: Type-check server
         run: npm run typecheck --prefix server
 
