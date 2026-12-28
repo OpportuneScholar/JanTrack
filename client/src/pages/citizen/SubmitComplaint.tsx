@@ -242,33 +242,52 @@ export default function SubmitComplaint() {
   const useMyLocation = () => {
     setLocationError('');
     if (!('geolocation' in navigator)) {
-      setLocationError('This browser does not support GPS location. Search the address or click the map to set the location.');
+      setLocationError('This browser does not support GPS. You can still set the exact point by clicking the map or searching for an address.');
       return;
     }
+
+    const acceptPosition = async (pos: GeolocationPosition, approximate = false) => {
+      const latitude = Number(pos.coords.latitude.toFixed(6));
+      const longitude = Number(pos.coords.longitude.toFixed(6));
+      setLat(latitude);
+      setLng(longitude);
+      setAccuracy(Math.round(pos.coords.accuracy));
+      setLocSource('gps');
+      setLocating(false);
+      toast.success(approximate ? 'Approximate device location selected.' : 'Device location selected.');
+      // Coordinates are saved before reverse geocoding; address lookup failure
+      // must never discard a valid GPS point.
+      await reverseGeocode(latitude, longitude);
+    };
+
+    const showLocationError = (err: GeolocationPositionError) => {
+      setLocating(false);
+      const msg =
+        err.code === err.PERMISSION_DENIED
+          ? 'Location permission is blocked. Allow location access for this site in your browser and make sure Windows Location Services are on. You can also click the map to set the point.'
+          : err.code === err.TIMEOUT
+            ? 'Device location timed out. Move near a window and try again, or click the map to set the exact point.'
+            : 'The device could not provide a location. Try again with approximate location, or click the map to set the point.';
+      setLocationError(msg);
+    };
+
     setLocating(true);
+    // Try precise GPS first, then ask the browser for a cached/network estimate.
+    // This helps laptops where high-accuracy GPS hardware is unavailable.
     navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        setLocating(false);
-        const latitude = Number(pos.coords.latitude.toFixed(6));
-        const longitude = Number(pos.coords.longitude.toFixed(6));
-        setLat(latitude);
-        setLng(longitude);
-        setAccuracy(Math.round(pos.coords.accuracy));
-        setLocSource('gps');
-        toast.success('Current location detected. Address lookup is running…');
-        await reverseGeocode(latitude, longitude);
-      },
+      (pos) => { void acceptPosition(pos); },
       (err) => {
-        setLocating(false);
-        const msg =
-          err.code === err.PERMISSION_DENIED
-            ? 'Location permission was denied. You can search for an address, select on the map or type the address manually.'
-            : err.code === err.TIMEOUT
-              ? 'Location detection timed out. Try again, or set the location with the map or address search.'
-              : 'Your location could not be detected. Search the address or select it on the map instead.';
-        setLocationError(msg);
+        if (err.code === err.PERMISSION_DENIED) {
+          showLocationError(err);
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          (pos) => { void acceptPosition(pos, true); },
+          showLocationError,
+          { enableHighAccuracy: false, timeout: 18000, maximumAge: 5 * 60 * 1000 }
+        );
       },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30 * 1000 }
     );
   };
 
@@ -721,7 +740,7 @@ export default function SubmitComplaint() {
               <MapView
                 height="320px"
                 center={center}
-                zoom={hasLocation ? 15 : 12}
+                zoom={hasLocation ? 15 : 5}
                 onPick={onPick}
                 picked={hasLocation ? { lat: lat as number, lng: lng as number } : null}
                 pickLabel="!"
