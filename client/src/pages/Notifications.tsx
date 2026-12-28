@@ -115,18 +115,18 @@ export default function Notifications() {
                   <li key={n.id}>
                     <button
                       onClick={() => openNotification(n)}
-                      className={`flex w-full items-start gap-3 px-5 py-4 text-left transition hover:bg-slate-50 ${n.read ? '' : 'bg-brand-50/40'}`}
+                      className={n.read ? "group flex w-full items-start gap-4 bg-white px-4 py-5 text-left transition-colors duration-150 hover:bg-slate-50/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600 sm:px-6" : "group flex w-full items-start gap-4 bg-brand-50/45 px-4 py-5 text-left transition-colors duration-150 hover:bg-brand-50/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600 sm:px-6"}
                     >
-                      <span className={`mt-0.5 rounded-lg p-2 ${n.read ? 'bg-slate-100 text-slate-500' : 'bg-brand-100 text-brand-700'}`}>
-                        <Icon className="h-4 w-4" />
+                      <span className={n.read ? "mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-500 ring-1 ring-inset ring-slate-200" : "mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-800 ring-1 ring-inset ring-brand-200/70"}>
+                        <Icon className="h-[18px] w-[18px]" />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-2">
-                          <span className={`text-sm ${n.read ? 'font-medium text-navy-900' : 'font-semibold text-navy-900'}`}>{n.title}</span>
-                          {!n.read && <span className="h-2 w-2 rounded-full bg-brand-600" aria-label="Unread" />}
+                          <span className={n.read ? "text-[13px] font-medium leading-5 text-navy-800 sm:text-sm" : "text-[13px] font-semibold leading-5 text-navy-950 sm:text-sm"}>{n.title}</span>
+                          {!n.read && <span className="h-2 w-2 shrink-0 rounded-full bg-brand-600" aria-label="Unread" />}
                         </span>
-                        <span className="mt-0.5 block text-sm text-slate-600">{n.message}</span>
-                        <span className="mt-1 block text-xs text-slate-400">{timeAgo(n.createdAt)}</span>
+                        <span className="mt-1 block text-[13px] leading-relaxed text-slate-600 sm:text-sm">{n.message}</span>
+                        <span className="mt-2 block text-[11px] font-medium tracking-wide text-slate-400">{timeAgo(n.createdAt)}</span>
                       </span>
                     </button>
                   </li>
