@@ -29,6 +29,8 @@ export interface IUser {
   isActive: boolean;
   isDemo: boolean;
   mustChangePassword: boolean;
+  /** Monotonic version used to revoke all previously issued JWT sessions. */
+  tokenVersion: number;
   residenceStatus: ResidenceStatus;
   lastLoginAt?: Date | null;
   createdAt: Date;
@@ -64,6 +66,7 @@ const userSchema = new Schema<IUser>(
     isActive: { type: Boolean, default: true },
     isDemo: { type: Boolean, default: false },
     mustChangePassword: { type: Boolean, default: false },
+    tokenVersion: { type: Number, default: 0, min: 0 },
     residenceStatus: {
       type: String,
       enum: ['unverified', 'pending', 'verified', 'rejected'],
