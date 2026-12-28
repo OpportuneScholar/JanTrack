@@ -3,7 +3,7 @@ import { Circle, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } 
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-export const DEFAULT_CENTER: [number, number] = [12.9716, 77.5946];
+export const DEFAULT_CENTER: [number, number] = [22.9734, 78.6569];
 
 export interface MapMarker {
   id: string;
@@ -120,29 +120,6 @@ export default function MapView({
     (markers.length ? { lat: markers[0].lat, lng: markers[0].lng } : null) ||
     { lat: center[0], lng: center[1] };
 
-  if (tilesFailed) {
-    return (
-      <div
-        className={className}
-        style={{ height, borderRadius: '0.75rem', overflow: 'hidden' }}
-      >
-        <div className="flex h-full flex-col items-center justify-center gap-3 bg-slate-100 px-4 text-center">
-          <p className="text-sm font-semibold text-navy-900">Map tiles are temporarily unavailable.</p>
-          <p className="text-xs text-slate-600">
-            Location: {focus.lat.toFixed(5)}, {focus.lng.toFixed(5)}
-          </p>
-          <a
-            href={`https://www.openstreetmap.org/?mlat=${focus.lat}&mlon=${focus.lng}#map=16/${focus.lat}/${focus.lng}`}
-            target="_blank"
-            rel="noreferrer"
-            className="text-sm font-medium text-brand-700 hover:text-brand-800"
-          >
-            Open this location in OpenStreetMap
-          </a>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div
@@ -157,13 +134,18 @@ export default function MapView({
         attributionControl={true}
       >
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-          url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-          subdomains={['a', 'b', 'c', 'd']}
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> &middot; <a href="https://www.openstreetmap.org/fixthemap">Report a map issue</a>'
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           eventHandlers={{
             tileerror: () => setTilesFailed(true),
           }}
         />
+        {tilesFailed && (
+          <div className="pointer-events-none absolute left-3 right-3 top-3 z-[1000] rounded-lg border border-amber-200 bg-white/95 px-3 py-2 text-xs text-amber-900 shadow-sm">
+            Map background is temporarily unavailable. You can still use GPS or click this map to select the exact point.
+            {picked && <span className="ml-1 font-mono">{picked.lat.toFixed(5)}, {picked.lng.toFixed(5)}</span>}
+          </div>
+        )}
         <InvalidateSize />
         {recenter && <Recenter center={center} zoom={zoom} />}
         {onPick && <ClickPicker onPick={onPick} />}
