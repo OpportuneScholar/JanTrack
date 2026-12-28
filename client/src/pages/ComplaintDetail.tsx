@@ -76,9 +76,6 @@ export default function ComplaintDetail() {
   const [complaint, setComplaint] = useState<Complaint | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [officialPortal, setOfficialPortal] = useState<'cpgrams' | 'jansunwai_up'>('cpgrams');
-  const [officialReference, setOfficialReference] = useState('');
-  const [officialBusy, setOfficialBusy] = useState(false);
 
   // Citizen dialogs
   const [verifyOpen, setVerifyOpen] = useState(false);
@@ -235,76 +232,6 @@ export default function ComplaintDetail() {
       }
     );
     setEscalateBusy(false);
-  };
-
-  const isUpComplaint = ['uttarpradesh', 'up'].includes(
-    (complaint.location?.state || '').toLowerCase().split(' ').join('')
-  );
-  const officialPortalUrl =
-    officialPortal === 'jansunwai_up'
-      ? 'https://jansunwai.up.nic.in/'
-      : 'https://pgportal.gov.in/';
-
-  const buildOfficialSummary = () => [
-    `JanTrack Complaint ID: ${complaint.complaintId}`,
-    `Title: ${complaint.title}`,
-    `Description: ${complaint.description}`,
-    `Category: ${complaint.category?.name || 'Not specified'}`,
-    `Department suggested by JanTrack: ${complaint.department?.name || 'Not specified'}`,
-    `Priority: ${complaint.priority}`,
-    `Location: ${[complaint.location?.address, complaint.location?.area, complaint.location?.district, complaint.location?.state, complaint.location?.pincode].filter(Boolean).join(', ')}`,
-    'Source: Citizen-submitted information from JanTrack. Please verify all details before lodging.',
-  ].join('\\n');
-
-  const copyOfficialSummary = async () => {
-    try {
-      await navigator.clipboard.writeText(buildOfficialSummary());
-      toast.success('Complaint summary copied. Review it before pasting into the government portal.');
-    } catch {
-      toast.error('Clipboard access was blocked. You can copy the complaint details manually.');
-    }
-  };
-
-  const openOfficialPortal = async () => {
-    // Open synchronously within the click so the browser does not block the popup.
-    const popup = window.open(officialPortalUrl, '_blank');
-    if (!popup) {
-      toast.error('The portal tab was blocked. Allow pop-ups for JanTrack and try again.');
-      return;
-    }
-    popup.opener = null;
-    setOfficialBusy(true);
-    try {
-      const data = await api(`/complaints/${complaint.id}/official-submissions`, {
-        method: 'POST',
-        body: { portal: officialPortal },
-      });
-      update(data.complaint, data.message);
-    } catch (err: any) {
-      toast.error(err?.message || 'Could not record the portal hand-off in JanTrack.');
-    } finally {
-      setOfficialBusy(false);
-    }
-  };
-
-  const saveOfficialReference = async () => {
-    if (officialReference.trim().length < 4) {
-      toast.error('Enter the reference / registration number shown by the government portal.');
-      return;
-    }
-    setOfficialBusy(true);
-    try {
-      const data = await api(`/complaints/${complaint.id}/official-submissions`, {
-        method: 'POST',
-        body: { portal: officialPortal, referenceNumber: officialReference.trim() },
-      });
-      update(data.complaint, data.message);
-      setOfficialReference('');
-    } catch (err: any) {
-      toast.error(err?.message || 'Could not save the government reference number.');
-    } finally {
-      setOfficialBusy(false);
-    }
   };
 
   // ---------------- Officer actions ----------------
@@ -1118,84 +1045,6 @@ export default function ComplaintDetail() {
               </dl>
             </div>
           </Card>
-
-          {isCitizen && perm?.isOwner && (
-            <Card>
-              <CardHeader
-                title="Submit to an official grievance portal"
-                description="Use this when you also want to lodge the issue with a government grievance system."
-                icon={ShieldAlert}
-              />
-              <div className="space-y-4 p-5">
-                <Alert tone="warning" title="JanTrack does not auto-submit to government portals">
-                  Your complaint is already routed inside JanTrack to its configured department and officer. The official portal is a separate government filing. You must review the summary, complete its form yourself and save the reference number here.
-                </Alert>
-                <Field label="Government portal" htmlFor="official-portal">
-                  <Select
-                    id="official-portal"
-                    value={officialPortal}
-                    onChange={(e) => setOfficialPortal(e.target.value as 'cpgrams' | 'jansunwai_up')}
-                  >
-                    <option value="cpgrams">CPGRAMS — Central Government / States</option>
-                    {isUpComplaint && <option value="jansunwai_up">Jansunwai — Uttar Pradesh</option>}
-                  </Select>
-                </Field>
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="secondary" onClick={copyOfficialSummary}>
-                    Copy complaint summary
-                  </Button>
-                  <Button type="button" onClick={openOfficialPortal} loading={officialBusy}>
-                    Open official portal
-                  </Button>
-                </div>
-                <p className="text-xs leading-relaxed text-slate-500">
-                  CPGRAMS: <a className="jt-link" href="https://pgportal.gov.in/" target="_blank" rel="noreferrer">pgportal.gov.in</a>.
-                  {isUpComplaint ? <> Uttar Pradesh Jansunwai: <a className="jt-link" href="https://jansunwai.up.nic.in/" target="_blank" rel="noreferrer">jansunwai.up.nic.in</a>.</> : null}
-                  The government portal decides eligibility, routing and its own registration number.
-                </p>
-
-                <div className="border-t border-slate-200 pt-4">
-                  <Field label="Government reference / registration number" htmlFor="official-reference">
-                    <Input
-                      id="official-reference"
-                      value={officialReference}
-                      onChange={(e) => setOfficialReference(e.target.value)}
-                      placeholder="Enter the number after you lodge the complaint"
-                      maxLength={100}
-                    />
-                  </Field>
-                  <div className="mt-2">
-                    <Button type="button" size="sm" variant="secondary" onClick={saveOfficialReference} loading={officialBusy}>
-                      Save government reference
-                    </Button>
-                  </div>
-                  <p className="mt-2 text-xs text-slate-500">
-                    JanTrack records the number you enter; it cannot independently confirm the government portal submission.
-                  </p>
-                </div>
-
-                {(complaint.officialSubmissions || []).length > 0 && (
-                  <div className="space-y-2 border-t border-slate-200 pt-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Your government portal records</p>
-                    {complaint.officialSubmissions!.map((item) => (
-                      <div key={item.id} className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-navy-900">{item.portal === 'cpgrams' ? 'CPGRAMS' : 'UP Jansunwai'}</span>
-                          <Badge className={item.status === 'submitted' ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' : 'bg-amber-50 text-amber-800 ring-amber-200'}>
-                            {item.status === 'submitted' ? 'Reference recorded' : 'Portal opened'}
-                          </Badge>
-                        </div>
-                        {item.referenceNumber && <p className="mt-1 font-mono text-xs">Reference: {item.referenceNumber}</p>}
-                        <p className="mt-1 text-xs text-slate-500">
-                          {item.submittedAt ? `Recorded ${formatDateTime(item.submittedAt)}` : `Started ${formatDateTime(item.startedAt)}`}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </Card>
-          )}
 
           <Card>
             <CardHeader title="Location" icon={MapPin} />
