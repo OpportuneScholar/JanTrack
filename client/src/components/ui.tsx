@@ -98,7 +98,7 @@ export function CardHeader({
 }) {
   const TitleTag = titleAs;
   return (
-    <div className={clsx('flex flex-wrap items-start justify-between gap-4 border-b border-slate-200/80 px-5 py-4.5 sm:px-6', className)}>
+    <div className={clsx('flex flex-wrap items-start justify-between gap-4 border-b border-slate-200/80 px-5 py-4 sm:px-6', className)}>
       <div className="flex min-w-0 items-start gap-3">
         {Icon && (
           <span className="mt-0.5 rounded-lg bg-brand-50 p-2 text-brand-700">
