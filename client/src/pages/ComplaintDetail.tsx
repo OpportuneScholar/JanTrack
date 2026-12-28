@@ -267,11 +267,12 @@ export default function ComplaintDetail() {
 
   const openOfficialPortal = async () => {
     // Open synchronously within the click so the browser does not block the popup.
-    const popup = window.open(officialPortalUrl, '_blank', 'noopener,noreferrer');
+    const popup = window.open(officialPortalUrl, '_blank');
     if (!popup) {
       toast.error('The portal tab was blocked. Allow pop-ups for JanTrack and try again.');
       return;
     }
+    popup.opener = null;
     setOfficialBusy(true);
     try {
       const data = await api(`/complaints/${complaint.id}/official-submissions`, {
