@@ -37,12 +37,10 @@ jobs:
         run: npm ci --prefix server
 
       - name: Audit server dependencies
-        continue-on-error: true
-        run: npm audit --audit-level=high --prefix server
+        run: npm audit --audit-level=low --prefix server
 
       - name: Audit client dependencies
-        continue-on-error: true
-        run: npm audit --audit-level=high --prefix client
+        run: npm audit --audit-level=low --prefix client
 
       - name: Type-check server
         run: npm run typecheck --prefix server
