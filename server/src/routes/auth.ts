@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { User, publicUser } from '../models/User';
 import { ResidenceVerification } from '../models/ResidenceVerification';
 import { Notification } from '../models/Notification';
-import { requireAuth, requireRole, setAuthCookie, clearAuthCookie, signToken } from '../middleware/auth';
+import { AUTH_COOKIE, requireAuth, requireRole, setAuthCookie, clearAuthCookie, signToken } from '../middleware/auth';
 import { ApiError, asyncHandler } from '../utils/errors';
 import { parseWith } from '../utils/validate';
 import { logAudit } from '../services/audit';
@@ -378,10 +378,23 @@ router.post(
   })
 );
 
-router.post('/logout', (_req, res) => {
+router.post('/logout', asyncHandler(async (req, res) => {
+  const header = req.headers.authorization;
+  const bearer = header && header.startsWith('Bearer ') ? header.slice(7) : null;
+  const token = (req.cookies && req.cookies[AUTH_COOKIE]) || bearer;
+  if (token) {
+    try {
+      const payload = jwt.verify(token, env.jwtSecret) as { sub?: string };
+      if (typeof payload.sub === 'string') {
+        await User.updateOne({ _id: payload.sub }, { $inc: { tokenVersion: 1 } });
+      }
+    } catch {
+      // Expired/invalid tokens are already unusable; still clear the browser cookie.
+    }
+  }
   clearAuthCookie(res);
   res.json({ message: 'You have been logged out.' });
-});
+}));
 
 router.get(
   '/me',
@@ -458,7 +471,11 @@ router.post(
     if (!ok) throw new ApiError(400, 'Your current password is not correct.', 'WRONG_PASSWORD');
     user.passwordHash = await bcrypt.hash(data.newPassword, 10);
     user.mustChangePassword = false;
+    user.tokenVersion = Number(user.tokenVersion || 0) + 1;
     await user.save();
+    // Re-issue this browser's session with the new version; every other session
+    // is invalidated immediately after a password change.
+    setAuthCookie(res, signToken(user));
     await logAudit({ req, actor: req.user, action: 'auth.password_changed', entityType: 'User', entityId: req.user!.id });
     res.json({ message: 'Password changed successfully.' });
   })
