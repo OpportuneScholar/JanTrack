@@ -87,15 +87,6 @@ export interface VerificationVote {
   createdAt: string;
 }
 
-export interface OfficialPortalSubmission {
-  id: string;
-  portal: 'cpgrams' | 'jansunwai_up';
-  status: 'started' | 'submitted';
-  referenceNumber: string;
-  startedAt: string;
-  submittedAt: string | null;
-}
-
 export interface Complaint {
   id: string;
   complaintId: string;
@@ -141,7 +132,6 @@ export interface Complaint {
   verificationRequired: number;
   votes: VerificationVote[];
   timeline: TimelineEvent[];
-  officialSubmissions?: OfficialPortalSubmission[];
   // Detail-only fields
   complainant?: { id: string; name: string; email?: string; isDemo: boolean } | null;
   ai?: {
