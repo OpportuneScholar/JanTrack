@@ -1,4 +1,5 @@
 import { Locality } from '../models/Locality';
+import { env } from '../config/env';
 import { Setting } from '../models/Setting';
 
 const OFFICIAL_LGD_SUBDISTRICT_CSV =
@@ -64,6 +65,91 @@ function parseCsv(text: string): string[][] {
  * The minimum row count prevents a login/error page or truncated download
  * from being mistaken for a complete national directory.
  */
+/**
+ * Normalizes paginated records returned by the official OGD resource API.
+ * The API publishes lower-case snake_case field names rather than CSV headers.
+ */
+export function parseLgdSubdistrictApiRecords(
+  records: unknown,
+  minimumRows = MIN_EXPECTED_ROWS
+): LgdSubdistrictRow[] {
+  if (!Array.isArray(records)) throw new Error('The official OGD API response did not contain a records array.');
+  const byCode = new Map<string, LgdSubdistrictRow>();
+  for (const item of records) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const values = new Map<string, string>();
+    for (const [key, value] of Object.entries(item as Record<string, unknown>)) {
+      values.set(normalizeHeader(key), value === null || value === undefined ? '' : String(value).trim());
+    }
+    const row: LgdSubdistrictRow = {
+      lgdCode: values.get('subdistrictcode') || values.get('lgdsubdistrictcode') || '',
+      name: values.get('subdistrictnameenglish') || values.get('subdistrictname') || '',
+      district: values.get('districtnameenglish') || values.get('districtname') || '',
+      state: values.get('statenameenglish') || values.get('statename') || '',
+    };
+    if (!row.lgdCode || !row.name || !row.district || !row.state) continue;
+    byCode.set(row.lgdCode, row);
+  }
+  const result = Array.from(byCode.values());
+  if (result.length < minimumRows) {
+    throw new Error(`The official OGD API returned only ${result.length} valid unique sub-districts; expected at least ${minimumRows}.`);
+  }
+  return result;
+}
+
+async function fetchOfficialLgdApiRows(apiKey: string): Promise<LgdSubdistrictRow[]> {
+  const resourceId = '6be51a29-876a-403a-a6da-42fde795e751';
+  const pageSize = 100;
+  const maxPages = 100;
+  const rows = new Map<string, LgdSubdistrictRow>();
+  let offset = 0;
+  let total = Number.POSITIVE_INFINITY;
+
+  for (let page = 0; page < maxPages && offset < total; page += 1) {
+    const url = new URL(`https://api.data.gov.in/resource/${resourceId}`);
+    url.searchParams.set('api-key', apiKey);
+    url.searchParams.set('format', 'json');
+    url.searchParams.set('offset', String(offset));
+    url.searchParams.set('limit', String(pageSize));
+
+    const response = await fetch(url, {
+      headers: { Accept: 'application/json', 'User-Agent': 'JanTrack/1.0 (LGD directory sync)' },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) {
+      throw new Error(`Official OGD API request failed with HTTP ${response.status}. Check DATA_GOV_IN_API_KEY in the server environment.`);
+    }
+
+    const payload = await response.json() as {
+      status?: string;
+      message?: string;
+      total?: number | string;
+      count?: number | string;
+      records?: unknown[];
+    };
+    if (!Array.isArray(payload.records)) {
+      throw new Error('The official OGD API did not return paginated records. Check the API key and LGD resource access.');
+    }
+
+    const pageRows = parseLgdSubdistrictApiRecords(payload.records, 0);
+    for (const row of pageRows) rows.set(row.lgdCode, row);
+
+    const reportedTotal = Number(payload.total);
+    if (Number.isFinite(reportedTotal) && reportedTotal > 0) total = reportedTotal;
+    offset += payload.records.length;
+    if (payload.records.length === 0 || payload.records.length < pageSize) break;
+
+    // Stay conservative with the public government API and avoid burst requests.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+
+  const result = Array.from(rows.values());
+  if (result.length < MIN_EXPECTED_ROWS) {
+    throw new Error(`Official OGD API sync returned ${result.length} unique LGD records; expected at least ${MIN_EXPECTED_ROWS}. No directory update was saved.`);
+  }
+  return result;
+}
+
 export function parseLgdSubdistrictCsv(text: string, minimumRows = MIN_EXPECTED_ROWS): LgdSubdistrictRow[] {
   if (text.trimStart().startsWith('<')) {
     throw new Error('The LGD download returned HTML instead of a CSV file.');
@@ -169,19 +255,28 @@ export async function syncLgdSubdistrictDirectory(force = false): Promise<{
     return { skipped: true, total: existingCount, created: 0, updated: 0 };
   }
 
-  const response = await fetch(OFFICIAL_LGD_SUBDISTRICT_CSV, {
-    headers: {
-      Accept: 'text/csv,application/csv;q=0.9,*/*;q=0.5',
-      'User-Agent': 'JanTrack/1.0 (India administrative locality directory sync)',
-    },
-    signal: AbortSignal.timeout(25000),
-  });
-  if (!response.ok) {
-    throw new Error(`Official LGD CSV download failed with HTTP ${response.status}.`);
+  let rows: LgdSubdistrictRow[];
+  let source: string;
+  if (env.dataGovInApiKey) {
+    rows = await fetchOfficialLgdApiRows(env.dataGovInApiKey);
+    source = 'data.gov.in official API';
+  } else {
+    const response = await fetch(OFFICIAL_LGD_SUBDISTRICT_CSV, {
+      headers: {
+        Accept: 'text/csv,application/csv;q=0.9,*/*;q=0.5',
+        'User-Agent': 'JanTrack/1.0 (India administrative locality directory sync)',
+      },
+      signal: AbortSignal.timeout(25000),
+    });
+    if (!response.ok) {
+      const apiHint = response.status === 403
+        ? ' The OGD download is access-gated; configure DATA_GOV_IN_API_KEY in Render to use the official paginated API.'
+        : '';
+      throw new Error(`Official LGD CSV download failed with HTTP ${response.status}.${apiHint}`);
+    }
+    rows = parseLgdSubdistrictCsv(await response.text());
+    source = 'data.gov.in official CSV';
   }
-
-  const csv = await response.text();
-  const rows = parseLgdSubdistrictCsv(csv);
   await ensureLocalityIndexes();
 
   let created = 0;
@@ -223,7 +318,7 @@ export async function syncLgdSubdistrictDirectory(force = false): Promise<{
       $set: {
         value: {
           syncedAt: new Date().toISOString(),
-          source: 'data.gov.in / Local Government Directory',
+          source: `Local Government Directory / ${source}`,
           recordCount: rows.length,
         },
       },

@@ -57,6 +57,7 @@ export const env = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   cookieSecure: bool(process.env.COOKIE_SECURE, isProd),
   geminiApiKey: process.env.GEMINI_API_KEY || '',
+  dataGovInApiKey: process.env.DATA_GOV_IN_API_KEY || '',
   geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
   cloudinary: {

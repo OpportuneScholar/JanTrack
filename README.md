@@ -93,6 +93,7 @@ Copy `.env.example` to `server/.env` and edit the values you need. The server al
 | `MONGODB_URI` | MongoDB connection string | Development: in-memory MongoDB. Production: server refuses to start. |
 | `JWT_SECRET` | Signs session tokens | Development: development secret. Production: server refuses to start. |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Gemini AI analysis | Keyword fallback analysis, labelled in the UI. |
+| `DATA_GOV_IN_API_KEY` | Official data.gov.in API key for automatic India-wide LGD sub-district sync | If missing, JanTrack attempts the published CSV download; that endpoint may require a portal download challenge. Set the key in Render as a secret; never expose it in client code. |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Cloud image storage | Local disk storage in `server/uploads`. |
 | `CLIENT_URL` | Frontend URL for CORS and links | `http://localhost:5173` in development; `https://jantrack-pq2k.onrender.com` in `render.yaml` |
 | `PORT`, `HOST` | API bind address | `5000`, `127.0.0.1` |

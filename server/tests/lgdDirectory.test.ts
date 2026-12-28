@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseLgdSubdistrictCsv } from '../src/services/lgdDirectory';
+import { parseLgdSubdistrictApiRecords, parseLgdSubdistrictCsv } from '../src/services/lgdDirectory';
 
 describe('LGD sub-district CSV parser', () => {
   it('reads official OGD headers and preserves quoted commas in names', () => {
@@ -30,6 +30,44 @@ describe('LGD sub-district CSV parser', () => {
       district: 'Kanpur Nagar',
       state: 'Uttar Pradesh',
     });
+  });
+
+  it('normalizes official OGD API records by LGD code', () => {
+    const records = [
+      {
+        state_code: '9',
+        state_name_english: 'Uttar Pradesh',
+        district_code: '121',
+        district_name_english: 'Lucknow',
+        subdistrict_code: '1234',
+        subdistrict_name_english: 'Lucknow Sadar',
+      },
+      {
+        state_code: '9',
+        state_name_english: 'Uttar Pradesh',
+        district_code: '121',
+        district_name_english: 'Lucknow',
+        subdistrict_code: '1235',
+        subdistrict_name_english: 'Mohanlalganj',
+      },
+      {
+        state_code: '9',
+        state_name_english: 'Uttar Pradesh',
+        district_code: '121',
+        district_name_english: 'Lucknow',
+        subdistrict_code: '1235',
+        subdistrict_name_english: 'Mohanlalganj',
+      },
+    ];
+
+    expect(parseLgdSubdistrictApiRecords(records, 2)).toEqual([
+      { lgdCode: '1234', name: 'Lucknow Sadar', district: 'Lucknow', state: 'Uttar Pradesh' },
+      { lgdCode: '1235', name: 'Mohanlalganj', district: 'Lucknow', state: 'Uttar Pradesh' },
+    ]);
+  });
+
+  it('rejects incomplete OGD API pages before importing', () => {
+    expect(() => parseLgdSubdistrictApiRecords([], 5000)).toThrow(/expected at least 5000/i);
   });
 
   it('rejects an HTML error response instead of importing it as directory data', () => {
