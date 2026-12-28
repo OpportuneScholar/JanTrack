@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Crosshair, Loader2, Search } from 'lucide-react';
 import { useLocationContext } from '../lib/location';
 import { ApiError, get } from '../lib/api';
-import { findMatchingLocality, LocalityCandidate, ReverseGeocodedPlace } from '../lib/localityMatch';
+import { findMatchingLocality } from '../lib/localityMatch';
+import type { LocalityCandidate, ReverseGeocodedPlace } from '../lib/localityMatch';
 import { Alert, Button, Field, Input } from './ui';
 
 interface Locality extends LocalityCandidate {
