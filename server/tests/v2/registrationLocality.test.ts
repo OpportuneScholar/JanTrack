@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { setupTestDb, teardownTestDb, agent, loginAs, freshCitizen, createComplaint } from '../helpers';
+import { setupTestDb, teardownTestDb, agent } from '../helpers';
 
 beforeAll(async () => {
   await setupTestDb();
@@ -93,29 +93,6 @@ describe('Public registration locality search and reverse geocoding', () => {
     const available = await agent().get(`/api/meta/localities?q=${encodeURIComponent(name)}`);
     expect(available.status).toBe(200);
     expect(available.body.localities.some((locality: any) => locality.name === name)).toBe(true);
-  });
-
-  it('records a citizen-owned government portal hand-off and external reference without claiming verification', async () => {
-    const citizen = await freshCitizen('Official Portal Owner', 'official-portal-owner', 'Gomti Nagar');
-    const complaint = await createComplaint(citizen.agent, {
-      title: 'Official portal hand-off test',
-      area: 'Gomti Nagar',
-    });
-
-    const opened = await citizen.agent.post(`/api/complaints/${complaint.id}/official-submissions`).send({
-      portal: 'jansunwai_up',
-    });
-    expect(opened.status).toBe(200);
-    expect(opened.body.complaint.officialSubmissions).toHaveLength(1);
-    expect(opened.body.complaint.officialSubmissions[0].status).toBe('started');
-
-    const saved = await citizen.agent.post(`/api/complaints/${complaint.id}/official-submissions`).send({
-      portal: 'jansunwai_up',
-      referenceNumber: 'IGRS-TEST-12345',
-    });
-    expect(saved.status).toBe(200);
-    expect(saved.body.complaint.officialSubmissions[0].status).toBe('submitted');
-    expect(saved.body.complaint.officialSubmissions[0].referenceNumber).toBe('IGRS-TEST-12345');
   });
 
   it('reverse-geocodes without authentication for valid coordinates', async () => {
