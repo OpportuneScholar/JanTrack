@@ -16,6 +16,17 @@ import {
   PageLoader,
 } from '../../components/ui';
 
+interface LocalityRequest {
+  id: string;
+  name: string;
+  district: string;
+  state: string;
+  pincode: string;
+  requesterEmail: string;
+  status: string;
+  createdAt: string;
+}
+
 interface Locality {
   id: string;
   name: string;
@@ -79,6 +90,8 @@ function parseLgdCsv(text: string) {
 export default function AdminLocalities() {
   const toast = useToast();
   const [items, setItems] = useState<Locality[]>([]);
+  const [requests, setRequests] = useState<LocalityRequest[]>([]);
+  const [reviewingRequestId, setReviewingRequestId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [form, setForm] = useState({ name: '', district: '', tehsil: '', state: '', pincodes: '', isActive: true });
@@ -91,8 +104,12 @@ export default function AdminLocalities() {
     setLoading(true);
     setError('');
     try {
-      const data = await get('/admin/localities?includeInactive=true');
+      const [data, requestData] = await Promise.all([
+        get('/admin/localities?includeInactive=true'),
+        get('/admin/locality-requests?status=pending'),
+      ]);
       setItems(data.localities || []);
+      setRequests(requestData.items || []);
     } catch (e: any) {
       setError(e?.message || 'Could not load localities.');
     } finally {
@@ -159,6 +176,22 @@ export default function AdminLocalities() {
     }
   };
 
+  const reviewLocalityRequest = async (request: LocalityRequest, action: 'approve' | 'reject') => {
+    setReviewingRequestId(request.id);
+    try {
+      const result = await patch(`/admin/locality-requests/${request.id}`, {
+        action,
+        note: action === 'approve' ? 'Approved after administrator review.' : 'Not sufficiently verified as a JanTrack locality.',
+      });
+      toast.success(result.message || (action === 'approve' ? 'Locality approved.' : 'Request rejected.'));
+      await load();
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not review this locality request.');
+    } finally {
+      setReviewingRequestId('');
+    }
+  };
+
   const toggleActive = async (loc: Locality) => {
     try {
       await patch(`/admin/localities/${loc.id}`, { isActive: !loc.isActive });
@@ -175,6 +208,51 @@ export default function AdminLocalities() {
   return (
     <div>
       <PageHeader eyebrow="Administration" title="Localities" description="Manage the active localities citizens can register in. Deactivation keeps historical records." />
+
+      <Card className="mb-6">
+        <CardHeader
+          title="Citizen locality requests"
+          description="New wards and neighbourhoods requested during registration. Approve only after checking the district/state and whether this is a distinct locality."
+          icon={MapPin}
+        />
+        {requests.length === 0 ? (
+          <p className="px-5 pb-5 text-sm text-slate-500">No pending locality requests.</p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {requests.map((request) => (
+              <li key={request.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-navy-900">{request.name}</p>
+                  <p className="text-xs text-slate-600">
+                    {[request.district, request.state, request.pincode].filter(Boolean).join(' · ')}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Requested by {request.requesterEmail} · {new Date(request.createdAt).toLocaleDateString()}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => reviewLocalityRequest(request, 'approve')}
+                    loading={reviewingRequestId === request.id}
+                    disabled={Boolean(reviewingRequestId)}
+                  >
+                    Approve & add
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="dangerOutline"
+                    onClick={() => reviewLocalityRequest(request, 'reject')}
+                    disabled={Boolean(reviewingRequestId)}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
 
       <Card className="mb-6">
         <CardHeader
