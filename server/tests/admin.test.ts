@@ -202,7 +202,7 @@ describe('Administrator management', () => {
     // Deactivating the account blocks login.
     const deactivate = await admin.patch(`/api/admin/users/${created.body.user.id}`).send({ isActive: false });
     expect(deactivate.status).toBe(200);
-    const blocked = await agent().post('/api/auth/login').send({ email: 'new.elec.officer@test.local', password: 'Officer@1234' });
+    const blocked = await agent().post('/api/auth/login').send({ email: 'new.elec.officer@test.local', password: 'Officer@New1234' });
     expect(blocked.status).toBe(401);
   });
 
