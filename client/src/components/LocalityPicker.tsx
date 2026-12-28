@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Crosshair, Loader2, Search } from 'lucide-react';
 import { useLocationContext } from '../lib/location';
-import { ApiError, get } from '../lib/api';
+import { ApiError, get, post } from '../lib/api';
 import { findMatchingLocality } from '../lib/localityMatch';
 import type { LocalityCandidate, ReverseGeocodedPlace } from '../lib/localityMatch';
 import { Alert, Button, Field, Input } from './ui';
@@ -9,6 +9,8 @@ import { Alert, Button, Field, Input } from './ui';
 interface Locality extends LocalityCandidate {
   tehsil?: string;
   isActive?: boolean;
+  kind?: 'locality' | 'subdistrict';
+  lgdCode?: string;
 }
 
 interface Place extends ReverseGeocodedPlace {
@@ -31,9 +33,10 @@ interface LocalityPickerProps {
   hint?: string;
   label?: string;
   required?: boolean;
+  requesterEmail?: string;
 }
 
-export default function LocalityPicker({ id, value, onChange, onPlace, error, hint, label = 'Locality / ward', required = false }: LocalityPickerProps) {
+export default function LocalityPicker({ id, value, onChange, onPlace, error, hint, label = 'Locality / ward', required = false, requesterEmail = '' }: LocalityPickerProps) {
   const [localities, setLocalities] = useState<Locality[]>([]);
   const [localityQuery, setLocalityQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -41,31 +44,45 @@ export default function LocalityPicker({ id, value, onChange, onPlace, error, hi
   const [locating, setLocating] = useState(false);
   const [gpsMessage, setGpsMessage] = useState('');
   const [gpsTone, setGpsTone] = useState<'success' | 'info' | 'error' | ''>('');
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestName, setRequestName] = useState('');
+  const [requestDistrict, setRequestDistrict] = useState('');
+  const [requestState, setRequestState] = useState('');
+  const [requestPincode, setRequestPincode] = useState('');
+  const [requestEmail, setRequestEmail] = useState(requesterEmail);
+  const [requestBusy, setRequestBusy] = useState(false);
+  const [requestMessage, setRequestMessage] = useState('');
   const autoAppliedRef = useRef(false);
   const locationCtx = useLocationContext();
   const detectedPlace = locationCtx.place as Place | null;
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setLoadError('');
-    get('/meta/localities')
-      .then((d) => {
-        if (cancelled) return;
-        setLocalities(d.localities || []);
-      })
-      .catch((err: any) => {
-        if (cancelled) return;
-        setLocalities([]);
-        setLoadError(err instanceof ApiError ? err.message : 'Could not load the locality list. Check your connection and try again.');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    const query = localityQuery.trim() || (!detectedPlace?.manual ? detectedPlace?.district || '' : '');
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      setLoadError('');
+      const suffix = query ? `?q=${encodeURIComponent(query)}` : '';
+      get(`/meta/localities${suffix}`)
+        .then((d) => {
+          if (cancelled) return;
+          setLocalities(d.localities || []);
+        })
+        .catch((err: any) => {
+          if (cancelled) return;
+          setLocalities([]);
+          setLoadError(err instanceof ApiError ? err.message : 'Could not load localities. Check your connection and try again.');
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    }, localityQuery.trim() ? 220 : 0);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, []);
+  }, [localityQuery, detectedPlace?.district, detectedPlace?.manual]);
+
 
   useEffect(() => {
     if (!localities.length || !detectedPlace || detectedPlace.manual || autoAppliedRef.current) return;
@@ -74,11 +91,7 @@ export default function LocalityPicker({ id, value, onChange, onPlace, error, hi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localities, detectedPlace]);
 
-  const filteredLocalities = localities.filter((l) => {
-    const q = localityQuery.trim().toLowerCase();
-    if (!q) return true;
-    return `${l.name} ${l.district || ''} ${l.state || ''}`.toLowerCase().includes(q);
-  });
+  const filteredLocalities = localities;
 
   const applyPlace = (place: Place) => {
     const match = findMatchingLocality(place, localities);
@@ -99,6 +112,42 @@ export default function LocalityPicker({ id, value, onChange, onPlace, error, hi
       );
       setGpsTone('info');
       onPlace?.({ district: place.district || undefined, pincode: place.pincode || undefined });
+    }
+  };
+
+  const openLocalityRequest = () => {
+    setRequestName(localityQuery.trim() || detectedPlace?.area || '');
+    setRequestDistrict(detectedPlace?.district || '');
+    setRequestState(detectedPlace?.state || '');
+    setRequestPincode(detectedPlace?.pincode || '');
+    setRequestEmail(requesterEmail);
+    setRequestMessage('');
+    setRequestOpen(true);
+  };
+
+  const submitLocalityRequest = async () => {
+    setRequestMessage('');
+    if (requestName.trim().length < 2 || requestDistrict.trim().length < 2 || requestState.trim().length < 2 || !requestEmail.trim()) {
+      setRequestMessage('Enter the locality, district, state and a contact email.');
+      return;
+    }
+    setRequestBusy(true);
+    try {
+      const result = await post<{ message: string }>('/meta/locality-requests', {
+        name: requestName.trim(),
+        district: requestDistrict.trim(),
+        state: requestState.trim(),
+        pincode: requestPincode.trim() || undefined,
+        requesterEmail: requestEmail.trim(),
+      });
+      setRequestMessage(result.message);
+      setRequestOpen(false);
+      setGpsMessage(result.message);
+      setGpsTone('info');
+    } catch (err: any) {
+      setRequestMessage(err?.message || 'Could not submit the locality request.');
+    } finally {
+      setRequestBusy(false);
     }
   };
 
@@ -178,12 +227,50 @@ export default function LocalityPicker({ id, value, onChange, onPlace, error, hi
         <option value="">Select your locality</option>
         {filteredLocalities.map((l) => (
           <option key={l.id} value={l.id}>
-            {l.name}
+            {l.name}{l.kind === 'subdistrict' ? ' (Tehsil / sub-district)' : ''}
             {l.district ? ` — ${l.district}` : ''}
             {l.state ? `, ${l.state}` : ''}
           </option>
         ))}
       </select>
+      {localityQuery.trim().length >= 2 && !loading && filteredLocalities.length === 0 && (
+        <p className="text-xs text-slate-500">No matching locality in the approved list.</p>
+      )}
+      <div>
+        <Button type="button" variant="ghost" size="sm" onClick={openLocalityRequest}>
+          Can't find your locality? Request it
+        </Button>
+      </div>
+      {requestOpen && (
+        <div className="space-y-3 rounded-xl border border-brand-200 bg-brand-50/40 p-3">
+          <p className="text-sm font-semibold text-navy-900">Request a missing locality</p>
+          <p className="text-xs leading-relaxed text-slate-600">This does not add it instantly. A JanTrack administrator will check the details before making it available to everyone.</p>
+          {requestMessage && <Alert tone="warning">{requestMessage}</Alert>}
+          <Field label="Locality / ward name" htmlFor={`${id}-request-name`}>
+            <Input id={`${id}-request-name`} value={requestName} onChange={(e) => setRequestName(e.target.value)} maxLength={120} />
+          </Field>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <Field label="District" htmlFor={`${id}-request-district`}>
+              <Input id={`${id}-request-district`} value={requestDistrict} onChange={(e) => setRequestDistrict(e.target.value)} maxLength={120} />
+            </Field>
+            <Field label="State" htmlFor={`${id}-request-state`}>
+              <Input id={`${id}-request-state`} value={requestState} onChange={(e) => setRequestState(e.target.value)} maxLength={120} />
+            </Field>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <Field label="PIN code (optional)" htmlFor={`${id}-request-pin`}>
+              <Input id={`${id}-request-pin`} value={requestPincode} onChange={(e) => setRequestPincode(e.target.value)} maxLength={12} />
+            </Field>
+            <Field label="Contact email" htmlFor={`${id}-request-email`}>
+              <Input id={`${id}-request-email`} type="email" value={requestEmail} onChange={(e) => setRequestEmail(e.target.value)} maxLength={120} />
+            </Field>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" onClick={submitLocalityRequest} loading={requestBusy}>Submit request</Button>
+            <Button type="button" size="sm" variant="secondary" onClick={() => setRequestOpen(false)} disabled={requestBusy}>Cancel</Button>
+          </div>
+        </div>
+      )}
       {hint && <p className="text-xs text-slate-500">{hint}</p>}
       {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
     </div>
