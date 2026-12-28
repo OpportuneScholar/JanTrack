@@ -1365,7 +1365,12 @@ router.post(
     const uniqueRows = Array.from(new Map(input.rows.map((row) => [row.lgdCode, row])).values());
     const result = await Locality.bulkWrite(uniqueRows.map((row) => ({
       updateOne: {
-        filter: { lgdCode: row.lgdCode },
+        filter: {
+          $or: [
+            { lgdCode: row.lgdCode },
+            { name: row.name, district: row.district, state: row.state },
+          ],
+        },
         update: {
           $set: { name: row.name, district: row.district, state: row.state, tehsil: row.name, kind: 'subdistrict', isActive: true },
           $setOnInsert: { pincodes: [], center: { type: 'Point', coordinates: [0, 0] }, isDemo: false },
