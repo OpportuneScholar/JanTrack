@@ -280,8 +280,7 @@ export default function SubmitComplaint() {
     reverseGeocode(Number(latitude.toFixed(6)), Number(longitude.toFixed(6)));
   };
 
-  const searchPlaces = async (e: FormEvent) => {
-    e.preventDefault();
+  const searchPlaces = async () => {
     if (searchQ.trim().length < 3) {
       setLocationError('Type at least 3 characters to search for a place or PIN code.');
       return;
@@ -676,17 +675,23 @@ export default function SubmitComplaint() {
                   {locating ? <Crosshair className="h-4 w-4" /> : <LocateFixed className="h-4 w-4" />}
                   {locating ? 'Detecting your location…' : 'Use my current location'}
                 </Button>
-                <form onSubmit={searchPlaces} className="flex min-w-[240px] flex-1 gap-2">
+                <div role="search" className="flex min-w-[240px] flex-1 gap-2">
                   <Input
                     aria-label="Search address, area or PIN code"
                     placeholder="Search area, address or PIN code…"
                     value={searchQ}
                     onChange={(e) => setSearchQ(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void searchPlaces();
+                      }
+                    }}
                   />
-                  <Button type="submit" variant="secondary" loading={searching} aria-label="Search place">
+                  <Button type="button" variant="secondary" loading={searching} onClick={() => void searchPlaces()} aria-label="Search place">
                     <Search className="h-4 w-4" />
                   </Button>
-                </form>
+                </div>
               </div>
 
               {searchResults.length > 0 && (
