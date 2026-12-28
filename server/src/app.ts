@@ -76,6 +76,11 @@ export function createApp() {
     );
   }
 
+  app.use((req, res, next) => {
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), payment=()');
+    next();
+  });
+
   app.use(
     cors({
       origin(origin, callback) {
@@ -118,6 +123,29 @@ export function createApp() {
   });
 
   app.use('/api', apiLimiter);
+
+  // Reject browser-originated cross-site state changes. SameSite=Lax cookies
+  // are useful defense-in-depth, but Origin validation also protects against
+  // hostile sibling subdomains that are considered same-site by browsers.
+  const unsafeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+  app.use('/api', (req, res, next) => {
+    if (!unsafeMethods.has(req.method)) return next();
+    const origin = req.get('origin');
+    const fetchSite = req.get('sec-fetch-site');
+    if ((origin && !allowedOrigins.includes(origin)) || fetchSite === 'cross-site') {
+      res.status(403).json({
+        error: { message: 'This request origin is not allowed.', code: 'ORIGIN_NOT_ALLOWED' },
+      });
+      return;
+    }
+    next();
+  });
+
+  // Prevent browsers and intermediary caches from storing authenticated API data.
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
 
   // Isolated demo database scoping. Normal production requests are untouched.
   app.use('/api/auth/login', demoLoginScope);
