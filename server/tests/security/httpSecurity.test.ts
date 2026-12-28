@@ -17,6 +17,14 @@ describe('HTTP security baseline', () => {
     expect(response.body).not.toHaveProperty('ai');
   });
 
+  it('rejects Brotli request bodies before body parsing', async () => {
+    const response = await supertest(app)
+      .post('/api/auth/logout')
+      .set('Content-Encoding', 'br');
+    expect(response.status).toBe(415);
+    expect(response.body.error.code).toBe('UNSUPPORTED_CONTENT_ENCODING');
+  });
+
   it('blocks cross-origin state-changing requests', async () => {
     const response = await supertest(app)
       .post('/api/auth/logout')
