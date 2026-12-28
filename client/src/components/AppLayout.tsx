@@ -53,7 +53,6 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { to: '/app/frontline', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/app/frontline/complaints', label: 'My Assignments', icon: ClipboardList },
     { to: '/app/notifications', label: 'Notifications', icon: Bell },
-    { to: '/app/profile', label: 'Profile', icon: UserRound },
   ],
   admin: [
     { to: '/app/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
