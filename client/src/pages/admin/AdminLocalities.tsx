@@ -45,6 +45,7 @@ interface Locality {
 export default function AdminLocalities() {
   const toast = useToast();
   const [items, setItems] = useState<Locality[]>([]);
+  const [directoryCount, setDirectoryCount] = useState(0);
   const [requests, setRequests] = useState<LocalityRequest[]>([]);
   const [reviewingRequestId, setReviewingRequestId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -62,6 +63,7 @@ export default function AdminLocalities() {
         get('/admin/locality-requests?status=pending'),
       ]);
       setItems(data.localities || []);
+      setDirectoryCount(Number(data.directoryStats?.subdistricts || 0));
       setRequests(requestData.items || []);
     } catch (e: any) {
       setError(e?.message || 'Could not load localities.');
@@ -133,6 +135,14 @@ export default function AdminLocalities() {
   return (
     <div>
       <PageHeader eyebrow="Administration" title="Localities" description="India-wide tehsil and sub-district records sync automatically from the LGD directory. Manage local wards and review citizen locality requests here." />
+
+      <div className="mb-6 rounded-xl border border-brand-200 bg-brand-50/50 px-4 py-3">
+        <p className="text-sm font-semibold text-navy-900">India-wide tehsil directory</p>
+        <p className="mt-1 text-sm text-slate-700">
+          <span className="font-semibold">{directoryCount.toLocaleString('en-IN')}</span> LGD sub-district records currently available in JanTrack.
+          The backend refreshes this directory automatically; no CSV upload is required.
+        </p>
+      </div>
 
       <Card className="mb-6">
         <CardHeader
