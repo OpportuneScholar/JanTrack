@@ -35,8 +35,12 @@ const COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Routes a user with mustChangePassword=true may still call. */
 const PASSWORD_CHANGE_ALLOWED_PATHS = ['/api/auth/change-password', '/api/auth/logout', '/api/auth/me'];
 
-export function signToken(user: { _id: unknown; role: Role }): string {
-  const payload: Record<string, unknown> = { sub: String(user._id), role: user.role };
+export function signToken(user: { _id: unknown; role: Role; tokenVersion?: number }): string {
+  const payload: Record<string, unknown> = {
+    sub: String(user._id),
+    role: user.role,
+    ver: Number(user.tokenVersion || 0),
+  };
   // Demo sessions are tagged so every later request is routed to the isolated
   // demo database instead of the production database.
   if (isDemoScopeActive()) payload.scope = 'demo';
@@ -71,7 +75,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
       next(new ApiError(401, 'Authentication required. Please log in.'));
       return;
     }
-    let payload: { sub?: string };
+    let payload: { sub?: string; ver?: number };
     try {
       payload = jwt.verify(token, env.jwtSecret) as { sub?: string };
     } catch {
@@ -81,6 +85,10 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     const user = await User.findById(payload.sub);
     if (!user || !user.isActive) {
       next(new ApiError(401, 'This account is not available. Please contact an administrator.'));
+      return;
+    }
+    if (Number(payload.ver ?? 0) !== Number(user.tokenVersion || 0)) {
+      next(new ApiError(401, 'Your session has been revoked. Please log in again.', 'SESSION_REVOKED'));
       return;
     }
     // Demo accounts must not keep access in production.
