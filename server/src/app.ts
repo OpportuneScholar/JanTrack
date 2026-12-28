@@ -92,6 +92,20 @@ export function createApp() {
     })
   );
 
+  // Do not pass Brotli-compressed request bodies into Node's decompressor.
+  // Gzip/deflate remain supported; this is defense-in-depth for Node runtimes
+  // that may not yet include the patched Brotli decoder.
+  app.use('/api', (req, res, next) => {
+    const encoding = (req.get('content-encoding') || 'identity').trim().toLowerCase();
+    if (!['identity', 'gzip', 'deflate'].includes(encoding)) {
+      res.status(415).json({
+        error: { message: 'Unsupported request content encoding.', code: 'UNSUPPORTED_CONTENT_ENCODING' },
+      });
+      return;
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(cookieParser());
