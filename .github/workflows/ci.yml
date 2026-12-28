@@ -30,22 +30,23 @@ jobs:
       - name: Install root dependencies
         run: npm ci
 
-      - name: Install client dependencies
-        run: npm ci --prefix client
-
-      - name: Refresh security dependency lockfile
+      - name: Refresh security dependency lockfiles
         if: github.event_name == 'pull_request' && github.head_ref == 'security/hardening-2026-12'
         run: |
           git fetch origin ${{ github.head_ref }}
           git checkout -B ${{ github.head_ref }} FETCH_HEAD
           npm install --package-lock-only --ignore-scripts --prefix server
+          npm install --package-lock-only --ignore-scripts --prefix client
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add server/package-lock.json
+          git add server/package-lock.json client/package-lock.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore: refresh security dependency lockfile"
+            git commit -m "chore: refresh security dependency lockfiles"
             git push origin HEAD:${{ github.head_ref }}
           fi
+
+      - name: Install client dependencies
+        run: npm ci --prefix client
 
       - name: Install server dependencies
         run: npm ci --prefix server
