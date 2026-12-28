@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { Category } from '../models/Category';
 import { Department } from '../models/Department';
-import { asyncHandler, escapeRegex } from '../utils/errors';
+import { asyncHandler } from '../utils/errors';
 import { getSettings } from '../services/settings';
 import { demoAccountsAllowed } from '../middleware/demoGuard';
 import { JUDGE_DEMO_ACCOUNTS, isIntegratedDemoReady, judgeDemoAvailable } from '../db/integratedDemo';
@@ -78,58 +78,18 @@ router.post(
   '/locality-requests',
   asyncHandler(async (req, res) => {
     const input = parseWith(localityRequestSchema, req.body);
-    const name = input.name.replace(/\s+/g, ' ').trim();
-    const district = input.district.replace(/\s+/g, ' ').trim();
-    const state = input.state.replace(/\s+/g, ' ').trim();
-    const sameText = (value: string) => new RegExp('^\\s*' + escapeRegex(value) + '\\s*
-  asyncHandler(async (_req, res) => {
-    const settings = await getSettings();
-    res.json({
-      verificationQuorum: settings.verificationQuorum,
-      negativeDisputeThreshold: settings.negativeDisputeThreshold,
-      verificationEligibility: settings.verificationEligibility,
-      maxVerificationCycles: settings.maxVerificationCycles,
-      verificationWindowHours: settings.verificationWindowHours,
-      publicExplorerEnabled: settings.publicExplorerEnabled,
-      demoAccountsEnabled: demoAccountsAllowed() || isIntegratedDemoReady(),
-    });
-  })
-);
-
-router.get(
-  '/judge-demo',
-  asyncHandler(async (_req, res) => {
-    const available = await judgeDemoAvailable();
-    res.json({
-      available,
-      // Optional separate demo deployment. Empty means the current origin.
-      demoBaseUrl: env.demoAppUrl || '',
-      accounts: available
-        ? JUDGE_DEMO_ACCOUNTS.map((a) => ({
-            key: a.key,
-            label: a.label,
-            role: a.role,
-            name: a.name,
-            email: a.email,
-            password: a.password,
-            description: a.description,
-            capabilities: a.capabilities,
-          }))
-        : [],
-    });
-  })
-);
-
-export default router;
-, 'i');
-    const existing = await Locality.findOne({ isActive: true, name: sameText(name), district: sameText(district), state: sameText(state) }).lean();
-    if (existing) {
+    const normalized = (value: string) => value.toLowerCase().replaceAll(' ', '').replaceAll('-', '').trim();
+    const name = input.name.replaceAll('  ', ' ').trim();
+    const district = input.district.replaceAll('  ', ' ').trim();
+    const state = input.state.replaceAll('  ', ' ').trim();
+    const existing = await Locality.find({ isActive: true }).select('name district state').lean();
+    if (existing.some((row: any) => normalized(row.name) === normalized(name) && normalized(row.district) === normalized(district) && normalized(row.state) === normalized(state))) {
       res.status(409).json({ error: { message: 'This locality is already available. Search its name and select it from the list.', code: 'LOCALITY_ALREADY_EXISTS' } });
       return;
     }
-    const pending = await LocalityRequest.findOne({ status: 'pending', name: sameText(name), district: sameText(district), state: sameText(state) }).lean();
-    if (pending) {
-      res.status(200).json({ message: 'A request for this locality is already waiting for administrator review.', requestId: String(pending._id) });
+    const pendingRows = await LocalityRequest.find({ status: 'pending' }).select('name district state').lean();
+    if (pendingRows.some((row: any) => normalized(row.name) === normalized(name) && normalized(row.district) === normalized(district) && normalized(row.state) === normalized(state))) {
+      res.status(200).json({ message: 'A request for this locality is already waiting for administrator review.' });
       return;
     }
     const request = await LocalityRequest.create({ name, district, state, pincode: input.pincode || undefined, requesterEmail: input.requesterEmail.toLowerCase(), status: 'pending' });
