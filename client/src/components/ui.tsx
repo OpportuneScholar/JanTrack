@@ -60,7 +60,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       className={clsx(
-        'inline-flex items-center justify-center rounded-lg font-medium transition focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60',
+        'inline-flex items-center justify-center rounded-xl font-semibold transition duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60 disabled:active:translate-y-0',
         BTN_VARIANTS[variant],
         BTN_SIZES[size],
         className
@@ -78,7 +78,7 @@ export function Button({
 // ---------------------------------------------------------------------------
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={clsx('rounded-xl border border-slate-200 bg-white shadow-card', className)}>{children}</div>;
+  return <div className={clsx('jt-surface min-w-0', className)}>{children}</div>;
 }
 
 export function CardHeader({
@@ -98,16 +98,16 @@ export function CardHeader({
 }) {
   const TitleTag = titleAs;
   return (
-    <div className={clsx('flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4', className)}>
-      <div className="flex items-start gap-3">
+    <div className={clsx('flex flex-wrap items-start justify-between gap-4 border-b border-slate-200/80 px-5 py-4.5 sm:px-6', className)}>
+      <div className="flex min-w-0 items-start gap-3">
         {Icon && (
           <span className="mt-0.5 rounded-lg bg-brand-50 p-2 text-brand-700">
             <Icon className="h-4 w-4" />
           </span>
         )}
         <div>
-          <TitleTag className="text-base font-semibold text-navy-900">{title}</TitleTag>
-          {description && <p className="mt-0.5 text-sm text-slate-600">{description}</p>}
+          <TitleTag className="text-[15px] font-semibold tracking-tight text-navy-900">{title}</TitleTag>
+          {description && <p className="mt-1 max-w-3xl text-sm leading-relaxed text-slate-600">{description}</p>}
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -127,13 +127,13 @@ export function PageHeader({
   eyebrow?: string;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        {eyebrow && <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-brand-700">{eyebrow}</p>}
-        <h1 className="text-2xl font-bold tracking-tight text-navy-900 sm:text-[28px]">{title}</h1>
-        {description && <p className="mt-1.5 max-w-3xl text-sm text-slate-600">{description}</p>}
+    <div className="mb-7 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
+      <div className="min-w-0 flex-1">
+        {eyebrow && <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-brand-700">{eyebrow}</p>}
+        <h1 className="text-[26px] font-bold leading-tight tracking-[-0.035em] text-navy-950 sm:text-3xl">{title}</h1>
+        {description && <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-600 sm:text-[15px]">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">{actions}</div>}
     </div>
   );
 }
