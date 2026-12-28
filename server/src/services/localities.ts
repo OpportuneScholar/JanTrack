@@ -38,6 +38,8 @@ export function serializeLocality(l: any) {
     center: l.center || null,
     isActive: Boolean(l.isActive),
     isDemo: Boolean(l.isDemo),
+    kind: l.kind === 'subdistrict' ? 'subdistrict' : 'locality',
+    lgdCode: l.lgdCode || '',
   };
 }
 
@@ -56,6 +58,7 @@ export async function ensureDemoLocalities(isDemo = true): Promise<any[]> {
           center: { type: 'Point', coordinates: def.center },
           isActive: true,
           isDemo,
+          kind: 'locality',
         },
       },
       { upsert: true, new: true, setDefaultsOnInsert: true }
