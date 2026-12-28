@@ -38,11 +38,6 @@ export function statusColor(status?: string): string {
   }
 }
 
-// OSMF's public tile service requires a valid HTTP Referer. Setting this on
-// Leaflet's tile-layer prototype ensures each tile image sends the site origin.
-(L.TileLayer.prototype.options as L.TileLayerOptions & { referrerPolicy?: ReferrerPolicy }).referrerPolicy =
-  'strict-origin-when-cross-origin';
-
 function pinIcon(color: string, label = '', size = 30) {
   return L.divIcon({
     className: '',
@@ -136,7 +131,6 @@ export default function MapView({
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
             eventHandlers={{
               tileerror: () => setTilesUnavailable(true),
-              tileload: () => setTilesUnavailable(false),
             }}
           />
         )}
