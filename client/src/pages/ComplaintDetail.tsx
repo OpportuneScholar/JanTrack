@@ -238,7 +238,7 @@ export default function ComplaintDetail() {
   };
 
   const isUpComplaint = ['uttarpradesh', 'up'].includes(
-    (complaint.location?.state || '').toLowerCase().replaceAll(' ', '')
+    (complaint.location?.state || '').toLowerCase().split(' ').join('')
   );
   const officialPortalUrl =
     officialPortal === 'jansunwai_up'
