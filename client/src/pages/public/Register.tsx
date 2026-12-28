@@ -9,65 +9,6 @@ import GoogleRegistrationForm from '../../components/GoogleRegistrationForm';
 import LocalityPicker from '../../components/LocalityPicker';
 import { Alert, Button, Card, Field, Input } from '../../components/ui';
 
-interface Locality {
-  id: string;
-  name: string;
-  district?: string;
-  tehsil?: string;
-  state?: string;
-  pincodes?: string[];
-  isActive?: boolean;
-}
-
-interface Place {
-  lat: number;
-  lng: number;
-  displayName?: string;
-  address: string;
-  area: string;
-  district: string;
-  state: string;
-  pincode: string;
-  tehsil?: string;
-}
-
-function normalize(value: string | undefined | null): string {
-  return (value || '').toLowerCase().replace(/\s+/g, ' ').trim();
-}
-
-/** Returns a reliable active-locality match for a reverse-geocoded place, or null. */
-function findMatchingLocality(place: Place, localities: Locality[]): Locality | null {
-  const placeArea = normalize(place.area);
-  const placeDistrict = normalize(place.district);
-  const placePin = (place.pincode || '').trim();
-
-  // 1. Exact name match.
-  if (placeArea) {
-    const exact = localities.find((l) => normalize(l.name) === placeArea);
-    if (exact) return exact;
-  }
-
-  // 2. Single locality whose pincode matches the detected pincode.
-  if (placePin) {
-    const pinMatches = localities.filter((l) => (l.pincodes || []).includes(placePin));
-    if (pinMatches.length === 1) return pinMatches[0];
-    if (pinMatches.length > 1 && placeDistrict) {
-      const districtMatch = pinMatches.find((l) => normalize(l.district) === placeDistrict);
-      if (districtMatch) return districtMatch;
-    }
-  }
-
-  // 3. District + area name match.
-  if (placeArea && placeDistrict) {
-    const combined = localities.find(
-      (l) => normalize(l.district) === placeDistrict && normalize(l.name) === placeArea
-    );
-    if (combined) return combined;
-  }
-
-  return null;
-}
-
 export default function Register() {
   const { user, register, setUser } = useAuth();
   const navigate = useNavigate();
