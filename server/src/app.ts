@@ -41,7 +41,22 @@ export function createApp() {
 
   app.use(
     helmet({
-      contentSecurityPolicy: false,
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          formAction: ["'self'"],
+          scriptSrc: ["'self'", 'https://accounts.google.com'],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+          fontSrc: ["'self'", 'data:', 'https:'],
+          connectSrc: ["'self'", 'https://accounts.google.com', 'https://oauth2.googleapis.com', 'https://nominatim.openstreetmap.org'],
+          frameSrc: ["'self'", 'https://accounts.google.com'],
+        },
+      },
       crossOriginResourcePolicy: { policy: 'cross-origin' },
       // Google Identity Services opens a popup and returns the credential to
       // this page with postMessage. The default "same-origin" policy removes
@@ -80,12 +95,12 @@ export function createApp() {
 
   const apiLimiter = buildRateLimiter({
     windowMs: 15 * 60 * 1000,
-    limit: 1200,
+    limit: 600,
     message: 'Too many requests. Please wait a few minutes and try again.',
   });
   const authLimiter = buildRateLimiter({
     windowMs: 15 * 60 * 1000,
-    limit: 40,
+    limit: 20,
     message: 'Too many login or registration attempts. Please wait 15 minutes and try again.',
   });
   const aiLimiter = buildRateLimiter({
@@ -124,14 +139,9 @@ export function createApp() {
   );
 
   app.get('/api/health', (_req, res) => {
-    res.json({
-      status: 'ok',
-      service: 'JanTrack API',
-      time: new Date().toISOString(),
-      database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-      storage: storageMode(),
-      ai: geminiEnabled ? 'gemini' : 'keyword-fallback',
-    });
+    // Keep the platform health check useful without exposing infrastructure state.
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ status: 'ok', service: 'JanTrack API', time: new Date().toISOString() });
   });
 
   app.use('/api/auth', authLimiter, authRoutes);
