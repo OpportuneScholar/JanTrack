@@ -2,7 +2,7 @@
 
 JanTrack helps people report local civic problems and follow them until the work is checked. A citizen can submit an issue with its location and photos, the relevant department can take it up, and the citizen can confirm whether the repair was actually done.
 
-This is a working prototype built for demonstration. It is not an official government service, and the sample accounts and records are fictional.
+JanTrack is a working demonstration prototype. It is not an official government service, and its sample accounts and records are fictional.
 
 ## What it includes
 
@@ -88,9 +88,7 @@ Keep API keys, database credentials and administrator passwords in the deploymen
 
 The judge demo page provides the available sample roles and login details. These accounts are for demonstration only. Demo data is kept separate from the main application database by the server's demo isolation logic.
 
-Never use the public demo passwords for real accounts, and never place real citizen data in the demo database.
-
-For an optional separate demo service, see `render-demo.yaml`. It must use its own database; do not point it at the production database.
+Use sample data only in the demo environment. For an optional separate demo service, see `render-demo.yaml`; it must use its own database.
 
 ## Deployment
 
@@ -117,10 +115,10 @@ npm run typecheck
 npm run build
 ```
 
-GitHub Actions runs the project checks on pushes and pull requests. CodeQL and dependency auditing are configured separately; any dependency warnings should be reviewed rather than ignored.
+GitHub Actions runs the project checks on pushes and pull requests. CodeQL analysis and dependency auditing are also configured to help review code and package updates.
 
-## Limitations
+## Scope and security
 
-JanTrack is a prototype, not a replacement for official government complaint channels. External services such as Google sign-in, Gemini and Cloudinary work only when their credentials are configured. Notifications are currently in-app; email and SMS delivery are not included.
+JanTrack includes role-based access checks, request validation, secure session cookies in production, security headers and API rate limits. External services such as Google sign-in, Gemini and Cloudinary require their respective credentials. Notifications are currently in-app; email and SMS delivery are not included.
 
-The application has basic security controls such as role checks, request validation, secure session cookies in production, security headers and API rate limits. A public prototype should not be treated as independently penetration-tested or suitable for sensitive government records without further security review.
+This prototype is intended for demonstration and evaluation. Before using it with official workflows or sensitive citizen records, complete a deployment-specific security review, dependency updates and operational testing.
