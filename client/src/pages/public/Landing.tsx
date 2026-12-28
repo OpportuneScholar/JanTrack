@@ -243,10 +243,14 @@ export default function Landing() {
                 </p>
               </div>
               <div className="shrink-0">
-                <Link to="/judge-demo" className="inline-block">
-                  <Button size="lg" className="bg-white text-navy-900 hover:bg-brand-50">
-                    Explore Judge Demo <ArrowRight className="h-4 w-4" />
-                  </Button>
+                <Link
+                  to="/judge-demo"
+                  aria-label="Explore the JanTrack judge demonstration"
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-semibold shadow-sm transition hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900"
+                  style={{ backgroundColor: '#ffffff', color: '#0f172a' }}
+                >
+                  <span style={{ color: '#0f172a' }}>Explore Judge Demo</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" style={{ color: '#0f172a' }} />
                 </Link>
               </div>
             </div>

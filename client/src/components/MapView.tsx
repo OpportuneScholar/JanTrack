@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Circle, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -110,8 +110,15 @@ export default function MapView({
   recenter?: boolean;
   className?: string;
 }) {
+  const [tilesUnavailable, setTilesUnavailable] = useState(false);
+  const fallbackPoint = picked ? [picked.lat, picked.lng] as const : center;
+  const externalMapUrl = `https://www.openstreetmap.org/?mlat=${fallbackPoint[0]}&mlon=${fallbackPoint[1]}#map=${zoom}/${fallbackPoint[0]}/${fallbackPoint[1]}`;
+
   return (
-    <div className={className} style={{ height, borderRadius: '0.75rem', overflow: 'hidden' }}>
+    <div
+      className={className}
+      style={{ height, borderRadius: '0.75rem', overflow: 'hidden', position: 'relative' }}
+    >
       <MapContainer
         center={center}
         zoom={zoom}
@@ -119,11 +126,15 @@ export default function MapView({
         scrollWheelZoom={true}
         attributionControl={true}
       >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          subdomains={['a', 'b', 'c']}
-        />
+        {!tilesUnavailable && (
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            eventHandlers={{
+              tileerror: () => setTilesUnavailable(true),
+            }}
+          />
+        )}
         <InvalidateSize />
         {recenter && <Recenter center={center} zoom={zoom} />}
         {onPick && <ClickPicker onPick={onPick} />}
@@ -167,6 +178,26 @@ export default function MapView({
           </Marker>
         )}
       </MapContainer>
+
+      {tilesUnavailable && (
+        <div className="absolute inset-0 z-[1000] flex items-center justify-center bg-slate-50/95 p-4 text-center">
+          <div className="max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-lg">
+            <p className="text-sm font-semibold text-navy-900">Map tiles are temporarily unavailable</p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600">
+              The saved location is still available at <strong>{fallbackPoint[0].toFixed(5)}, {fallbackPoint[1].toFixed(5)}</strong>.
+              Open the exact point in OpenStreetMap to view the map.
+            </p>
+            <a
+              href={externalMapUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-3 inline-flex items-center justify-center rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+            >
+              Open in OpenStreetMap
+            </a>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

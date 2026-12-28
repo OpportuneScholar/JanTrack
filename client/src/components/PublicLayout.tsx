@@ -176,6 +176,16 @@ export default function PublicLayout() {
                   Demo for Judges
                 </Link>
               </li>
+              <li>
+                <Link to="/privacy" className="hover:text-white">
+                  Privacy Policy
+                </Link>
+              </li>
+              <li>
+                <Link to="/terms" className="hover:text-white">
+                  Terms &amp; Conditions
+                </Link>
+              </li>
             </ul>
           </div>
           <div>
@@ -215,7 +225,11 @@ export default function PublicLayout() {
         <div className="border-t border-white/10">
           <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-4 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
             <span>© {new Date().getFullYear()} JanTrack. Report. Track. Verify.</span>
-            <span>Maps and address search use OpenStreetMap contributors.</span>
+            <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+              <span>Maps and address search use OpenStreetMap contributors.</span>
+              <Link to="/privacy" className="hover:text-slate-300">Privacy</Link>
+              <Link to="/terms" className="hover:text-slate-300">Terms</Link>
+            </span>
           </div>
         </div>
       </footer>
