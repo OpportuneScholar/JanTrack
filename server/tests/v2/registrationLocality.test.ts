@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { setupTestDb, teardownTestDb, agent } from '../helpers';
+import { setupTestDb, teardownTestDb, agent, loginAs } from '../helpers';
 
 beforeAll(async () => {
   await setupTestDb();
