@@ -5,16 +5,43 @@ import { useAuth, homeForRole } from '../lib/auth';
 import { Button } from './ui';
 import LiveInfo from './LiveInfo';
 
-export function Logo({ light = false }: { light?: boolean }) {
+type LogoSize = 'default' | 'sidebar' | 'compact' | 'footer';
+
+export function Logo({
+  light = false,
+  size = 'default',
+}: {
+  light?: boolean;
+  size?: LogoSize;
+}) {
+  const imageSize: Record<LogoSize, string> = {
+    default: 'h-10 sm:h-12 md:h-14 lg:h-16',
+    sidebar: 'h-14 w-auto',
+    compact: 'h-8 sm:h-9',
+    footer: 'h-9 sm:h-10',
+  };
+
+  const image = (
+    <img
+      src="/logo.png"
+      alt="JanTrack"
+      draggable={false}
+      className={`block max-w-full shrink-0 object-contain object-left ${imageSize[size]}`}
+    />
+  );
+
   return (
-    <Link to="/" className="flex items-center">
+    <Link
+      to="/"
+      aria-label="JanTrack home"
+      title="JanTrack home"
+      className="inline-flex min-w-0 shrink-0 items-center rounded-xl outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+    >
       {light ? (
-        <span className="flex items-center rounded-lg bg-white/95 px-2 py-1">
-          <img src="/logo.png" alt="JanTrack" className="h-8 w-auto sm:h-10 md:h-12" />
+        <span className="inline-flex items-center rounded-xl bg-white px-2.5 py-1.5 shadow-sm">
+          {image}
         </span>
-      ) : (
-        <img src="/logo.png" alt="JanTrack" className="h-7 w-auto shrink-0 sm:h-12 md:h-16 lg:h-20" />
-      )}
+      ) : image}
     </Link>
   );
 }
@@ -142,7 +169,7 @@ export default function PublicLayout() {
       <footer className="border-t border-slate-200 bg-navy-950 text-slate-300">
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-4 lg:px-8">
           <div className="md:col-span-1">
-            <Logo light />
+            <Logo light size="footer" />
             <p className="mt-4 text-sm leading-relaxed text-slate-400">
               A transparent civic complaint and public accountability platform. Citizens report problems, officers add
               evidence, and the complainant verifies the repair.
