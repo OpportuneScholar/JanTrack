@@ -8,6 +8,7 @@ import { demoAccountsAllowed, isIsolatedDemoDatabase } from './middleware/demoGu
 import { User } from './models/User';
 import { startSlaScheduler } from './services/slaJob';
 import { initIntegratedDemo, shutdownIntegratedDemo } from './db/integratedDemo';
+import { syncLgdSubdistrictDirectory } from './services/lgdDirectory';
 
 async function main() {
   await connectDB();
@@ -49,6 +50,23 @@ async function main() {
       `[server] database=${isUsingMemoryDb() ? 'in-memory demo database' : 'MongoDB'} ai=${env.geminiApiKey ? 'gemini' : 'keyword fallback'}`
     );
   });
+
+  // Keep the national tehsil/taluka/mandal directory available inside JanTrack.
+  // This sync runs server-side; citizens never need to visit or upload from another site.
+  if (!isUsingMemoryDb() && !isIsolatedDemoDatabase()) {
+    void syncLgdSubdistrictDirectory()
+      .then((result) => {
+        // eslint-disable-next-line no-console
+        console.log(result.skipped
+          ? `[lgd] National sub-district directory already current (${result.total} records).`
+          : `[lgd] National sub-district directory synced: ${result.total} records (${result.created} new, ${result.updated} updated).`);
+      })
+      .catch((error: any) => {
+        // A temporary upstream outage must not prevent JanTrack from serving users.
+        // eslint-disable-next-line no-console
+        console.error('[lgd] Automatic directory sync failed; existing JanTrack localities remain available:', error?.message || error);
+      });
+  }
 
   startSlaScheduler();
 
