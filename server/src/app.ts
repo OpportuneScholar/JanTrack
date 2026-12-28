@@ -40,7 +40,6 @@ export function createApp() {
   app.use(
     helmet({
       contentSecurityPolicy: false,
-      // The application is never intended to be embedded by another site.
       frameguard: { action: 'deny' },
       hsts: { maxAge: 31536000, includeSubDomains: false, preload: false },
       crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -106,8 +105,6 @@ export function createApp() {
   });
 
   app.use('/api', apiLimiter);
-  // API responses can contain personal and complaint data; prevent browser and
-  // intermediary caches from retaining authenticated or sensitive responses.
   app.use('/api', (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, max-age=0');
     res.setHeader('Pragma', 'no-cache');
@@ -132,8 +129,6 @@ export function createApp() {
   );
 
   app.get('/api/health', (_req, res) => {
-    // Keep platform health checks useful without exposing internal dependency
-    // state, storage implementation, or enabled AI provider to anonymous users.
     res.json({ status: 'ok', time: new Date().toISOString() });
   });
 
