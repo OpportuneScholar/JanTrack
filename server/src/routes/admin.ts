@@ -1266,10 +1266,11 @@ router.get(
       const rx = new RegExp(escapeRegex(req.query.q.trim()), 'i');
       filter.$or = [{ name: rx }, { district: rx }, { tehsil: rx }, { state: rx }];
     }
-    const [localities, userCounts, complaintCounts] = await Promise.all([
+    const [localities, userCounts, complaintCounts, subdistrictCount] = await Promise.all([
       Locality.find(filter).sort({ name: 1 }).limit(500).lean(),
       User.aggregate([{ $match: { 'address.localityId': { $ne: null } } }, { $group: { _id: '$address.localityId', count: { $sum: 1 } } }]),
       Complaint.aggregate([{ $match: { 'location.localityId': { $ne: null } } }, { $group: { _id: '$location.localityId', count: { $sum: 1 } } }]),
+      Locality.countDocuments({ kind: 'subdistrict', isActive: true, lgdCode: { $exists: true, $ne: '' } }),
     ]);
     const um = new Map(userCounts.map((r: any) => [String(r._id), r.count]));
     const cm = new Map(complaintCounts.map((r: any) => [String(r._id), r.count]));
@@ -1279,6 +1280,7 @@ router.get(
         userCount: um.get(String(l._id)) || 0,
         complaintCount: cm.get(String(l._id)) || 0,
       })),
+      directoryStats: { subdistricts: subdistrictCount },
     });
   })
 );
