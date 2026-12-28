@@ -15,6 +15,7 @@ import { Verification } from '../models/Verification';
 import { VerificationCycle } from '../models/VerificationCycle';
 import { FeedbackReview } from '../models/FeedbackReview';
 import { Locality } from '../models/Locality';
+import { LocalityRequest } from '../models/LocalityRequest';
 import { ResidenceVerification } from '../models/ResidenceVerification';
 import { ensureDemoLocalities } from '../services/localities';
 import { normalizeArea } from '../utils/area';
@@ -141,6 +142,7 @@ async function clearAll() {
     VerificationCycle.deleteMany({}),
     FeedbackReview.deleteMany({}),
     Locality.deleteMany({}),
+    LocalityRequest.deleteMany({}),
     ResidenceVerification.deleteMany({}),
   ]);
   clearSettingsCache();
