@@ -39,7 +39,7 @@ const localitySchema = new Schema<ILocality>(
   { timestamps: true }
 );
 
-localitySchema.index({ name: 1, district: 1, state: 1 }, { unique: true });
+localitySchema.index({ name: 1, district: 1, state: 1 }, { unique: true, partialFilterExpression: { kind: 'locality' } });
 localitySchema.index({ center: '2dsphere' });
 localitySchema.index({ lgdCode: 1 }, { unique: true, sparse: true });
 
