@@ -98,6 +98,11 @@ export function createApp() {
     limit: 150,
     message: 'Too many location lookups. Please wait a few minutes and try again.',
   });
+  const localityRequestLimiter = buildRateLimiter({
+    windowMs: 24 * 60 * 60 * 1000,
+    limit: 8,
+    message: 'Too many locality requests from this connection. Please try again tomorrow.',
+  });
 
   app.use('/api', apiLimiter);
 
@@ -132,6 +137,7 @@ export function createApp() {
   app.use('/api/auth', authLimiter, authRoutes);
   app.use('/api/ai', aiLimiter, aiRoutes);
   app.use('/api/location', locationLimiter, locationRoutes);
+  app.use('/api/meta/locality-requests', localityRequestLimiter);
   app.use('/api/meta', metaRoutes);
   app.use('/api/public', publicRoutes);
   app.use('/api/complaints', complaintRoutes);
