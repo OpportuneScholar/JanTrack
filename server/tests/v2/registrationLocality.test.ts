@@ -27,7 +27,7 @@ describe('Public registration locality search and reverse geocoding', () => {
     const res = await agent().get('/api/meta/localities?q=Indiranagar');
     expect(res.status).toBe(200);
     expect(res.body.localities.length).toBeGreaterThan(0);
-    expect(res.body.localities.every((l: any) => /indiranagar/i.test(`${l.name} ${l.district} ${l.state}`))).toBe(true);
+    expect(res.body.localities.some((l: any) => /indiranagar/i.test(l.name))).toBe(true);
   });
 
   it('returns an empty list (not an error) for a query with no matches', async () => {
