@@ -116,6 +116,14 @@ describe('P1-T2 localities, registration and profile validation', () => {
     expect(oldArea.status).toBe(200);
   });
 
+  it('restricts residence-check endpoints to citizen accounts', async () => {
+    const admin = await loginAs(ADMIN.email, ADMIN.password);
+    const status = await admin.get('/api/auth/residence');
+    expect(status.status).toBe(403);
+    const request = await admin.post('/api/auth/residence/request').send({});
+    expect(request.status).toBe(403);
+  });
+
   it('resets residence approval and closes pending checks when a citizen changes locality', async () => {
     const koramangala = await localityByName('Koramangala');
 
