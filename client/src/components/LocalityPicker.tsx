@@ -2,21 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Crosshair, Loader2, Search } from 'lucide-react';
 import { useLocationContext } from '../lib/location';
 import { ApiError, get } from '../lib/api';
+import { findMatchingLocality, LocalityCandidate, ReverseGeocodedPlace } from '../lib/localityMatch';
 import { Alert, Button, Field, Input } from './ui';
 
-interface Locality {
-  id: string;
-  name: string;
-  district?: string;
+interface Locality extends LocalityCandidate {
   tehsil?: string;
-  state?: string;
-  pincodes?: string[];
   isActive?: boolean;
 }
 
-interface Place {
-  lat: number;
-  lng: number;
+interface Place extends ReverseGeocodedPlace {
   displayName?: string;
   address: string;
   area: string;
@@ -25,39 +19,6 @@ interface Place {
   pincode: string;
   tehsil?: string;
   manual?: boolean;
-}
-
-function normalize(value: string | undefined | null): string {
-  return (value || '').toLowerCase().replace(/\s+/g, ' ').trim();
-}
-
-function findMatchingLocality(place: Place, localities: Locality[]): Locality | null {
-  const placeArea = normalize(place.area);
-  const placeDistrict = normalize(place.district);
-  const placePin = (place.pincode || '').trim();
-
-  if (placeArea) {
-    const exact = localities.find((l) => normalize(l.name) === placeArea);
-    if (exact) return exact;
-  }
-
-  if (placePin) {
-    const pinMatches = localities.filter((l) => (l.pincodes || []).includes(placePin));
-    if (pinMatches.length === 1) return pinMatches[0];
-    if (pinMatches.length > 1 && placeDistrict) {
-      const districtMatch = pinMatches.find((l) => normalize(l.district) === placeDistrict);
-      if (districtMatch) return districtMatch;
-    }
-  }
-
-  if (placeArea && placeDistrict) {
-    const combined = localities.find(
-      (l) => normalize(l.district) === placeDistrict && normalize(l.name) === placeArea
-    );
-    if (combined) return combined;
-  }
-
-  return null;
 }
 
 interface LocalityPickerProps {
@@ -78,7 +39,7 @@ export default function LocalityPicker({ id, value, onChange, onPlace, error, hi
   const [loadError, setLoadError] = useState('');
   const [locating, setLocating] = useState(false);
   const [gpsMessage, setGpsMessage] = useState('');
-  const [gpsTone, setGpsTone] = useState<'success' | 'error' | ''>('');
+  const [gpsTone, setGpsTone] = useState<'success' | 'info' | 'error' | ''>('');
   const autoAppliedRef = useRef(false);
   const locationCtx = useLocationContext();
   const detectedPlace = locationCtx.place as Place | null;
@@ -129,8 +90,13 @@ export default function LocalityPicker({ id, value, onChange, onPlace, error, hi
       setGpsMessage(`Location detected. We matched your area to "${match.name}". Review the selection and submit. Location is not proof of residence.`);
       setGpsTone('success');
     } else {
-      setGpsMessage('Location detected, but no matching locality was found. Please search and select your locality manually. Location is not proof of residence.');
-      setGpsTone('error');
+      const detectedArea = [place.area, place.district, place.state].filter(Boolean).join(', ');
+      setGpsMessage(
+        detectedArea
+          ? `GPS detected near ${detectedArea}, but it could not be confidently matched to a configured JanTrack ward. Choose your locality from the list below. GPS is not proof of residence.`
+          : 'GPS detected your position, but no configured JanTrack ward could be matched. Choose your locality from the list below. GPS is not proof of residence.'
+      );
+      setGpsTone('info');
       onPlace?.({ district: place.district || undefined, pincode: place.pincode || undefined });
     }
   };
@@ -185,7 +151,7 @@ export default function LocalityPicker({ id, value, onChange, onPlace, error, hi
           <Input id={`${id}-search`} placeholder="Search locality" value={localityQuery} onChange={(e) => setLocalityQuery(e.target.value)} className="pl-9" />
         </div>
       </div>
-      {gpsMessage && <Alert tone={gpsTone === 'success' ? 'success' : 'warning'}>{gpsMessage}</Alert>}
+      {gpsMessage && <Alert tone={gpsTone || 'info'}>{gpsMessage}</Alert>}
       {loading ? (
         <p className="text-xs text-slate-500">Loading localities…</p>
       ) : loadError ? (
@@ -195,7 +161,19 @@ export default function LocalityPicker({ id, value, onChange, onPlace, error, hi
       ) : filteredLocalities.length === 0 ? (
         <p className="text-xs text-slate-500">No localities match your search. Try a different term.</p>
       ) : null}
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className="jt-input" disabled={loading || localities.length === 0}>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+          if (e.target.value) {
+            setGpsMessage('');
+            setGpsTone('');
+          }
+        }}
+        className="jt-input"
+        disabled={loading || localities.length === 0}
+      >
         <option value="">Select your locality</option>
         {filteredLocalities.map((l) => (
           <option key={l.id} value={l.id}>
