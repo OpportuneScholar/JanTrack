@@ -59,8 +59,8 @@ export default function PublicLayout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-1.5 px-2 sm:h-16 sm:gap-4 sm:px-6 md:h-20 lg:h-24 lg:px-8">
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 shadow-[0_1px_8px_rgba(15,23,42,0.025)] backdrop-blur-xl">
+        <div className="mx-auto flex h-14 w-full max-w-[1440px] items-center gap-2 px-3 sm:h-16 sm:gap-5 sm:px-6 md:h-20 lg:h-24 lg:px-8">
           <Logo />
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
             {NAV_LINKS.map((l) => (
@@ -104,7 +104,7 @@ export default function PublicLayout() {
               </>
             )}
           </div>
-          <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1 sm:gap-2 lg:hidden">
+          <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2 lg:hidden">
             <LiveInfo compact />
             <button
               className="shrink-0 rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 sm:p-2"
@@ -117,8 +117,8 @@ export default function PublicLayout() {
           </div>
         </div>
         {open && (
-          <div className="border-t border-slate-200 bg-white px-4 py-3 lg:hidden">
-            <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
+          <div className="border-t border-slate-200/80 bg-white px-4 py-4 shadow-lg lg:hidden">
+            <nav className="flex flex-col gap-1.5" aria-label="Mobile navigation">
               {NAV_LINKS.map((l) => (
                 <NavLink
                   key={l.to}
@@ -135,7 +135,7 @@ export default function PublicLayout() {
               <Link
                 to="/judge-demo"
                 onClick={() => setOpen(false)}
-                className="mt-1 flex items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
+                className="mt-1 flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-3 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-800"
               >
                 <Sparkles className="h-4 w-4" /> Demo for Judges
               </Link>
@@ -167,7 +167,7 @@ export default function PublicLayout() {
       </main>
 
       <footer className="border-t border-slate-200 bg-navy-950 text-slate-300">
-        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-4 lg:px-8">
+        <div className="mx-auto grid w-full max-w-[1440px] gap-10 px-4 py-14 sm:px-6 md:grid-cols-4 lg:px-8 lg:py-16">
           <div className="md:col-span-1">
             <Logo light size="footer" />
             <p className="mt-4 text-sm leading-relaxed text-slate-400">
@@ -250,7 +250,7 @@ export default function PublicLayout() {
           </div>
         </div>
         <div className="border-t border-white/10">
-          <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-4 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
+          <div className="mx-auto flex w-full max-w-[1440px] flex-col items-center justify-between gap-3 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
             <span>© {new Date().getFullYear()} JanTrack. Report. Track. Verify.</span>
             <span className="flex flex-wrap items-center gap-3">
               <Link to="/privacy" className="hover:text-slate-300">
