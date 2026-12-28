@@ -50,36 +50,46 @@ export default function Login() {
     document.head.appendChild(script);
   }, []);
 
-  // Render Google Sign-In button once GIS is ready.
+  // Render Google Sign-In button once GIS is ready, fitting the card width on mobile.
   useEffect(() => {
     if (!googleReady || !GOOGLE_CLIENT_ID || !googleButtonRef.current) return;
     const g = (window as any).google;
     if (!g?.accounts?.id) return;
-    g.accounts.id.initialize({
-      client_id: GOOGLE_CLIENT_ID,
-      callback: async (response: { credential: string }) => {
-        setError('');
-        setGoogleBusy(true);
-        try {
-          const data = await post<{ user: any }>('/auth/google', { idToken: response.credential });
-          const loggedIn = data.user;
-          const target = location.state?.from && location.state.from.startsWith('/app') ? location.state.from : homeForRole(loggedIn.role);
-          navigate(target, { replace: true });
-        } catch (err: any) {
-          setError(err instanceof ApiError ? err.message : 'Google sign-in failed. Please try again.');
-        } finally {
-          setGoogleBusy(false);
-        }
-      },
-    });
-    g.accounts.id.renderButton(googleButtonRef.current, {
-      type: 'standard',
-      theme: 'outline',
-      size: 'large',
-      text: 'continue_with',
-      shape: 'rectangular',
-      width: 320,
-    });
+    const renderGoogleButton = () => {
+      const container = googleButtonRef.current;
+      if (!container) return;
+      const available = Math.floor(container.parentElement?.clientWidth || window.innerWidth - 80);
+      const width = Math.max(200, Math.min(320, available));
+      container.innerHTML = '';
+      g.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: async (response: { credential: string }) => {
+          setError('');
+          setGoogleBusy(true);
+          try {
+            const data = await post<{ user: any }>('/auth/google', { idToken: response.credential });
+            const loggedIn = data.user;
+            const target = location.state?.from && location.state.from.startsWith('/app') ? location.state.from : homeForRole(loggedIn.role);
+            navigate(target, { replace: true });
+          } catch (err: any) {
+            setError(err instanceof ApiError ? err.message : 'Google sign-in failed. Please try again.');
+          } finally {
+            setGoogleBusy(false);
+          }
+        },
+      });
+      g.accounts.id.renderButton(container, {
+        type: 'standard',
+        theme: 'outline',
+        size: 'large',
+        text: 'continue_with',
+        shape: 'rectangular',
+        width,
+      });
+    };
+    renderGoogleButton();
+    window.addEventListener('resize', renderGoogleButton);
+    return () => window.removeEventListener('resize', renderGoogleButton);
   }, [googleReady, location.state, navigate]);
 
   if (user) return <Navigate to={homeForRole(user.role)} replace />;
