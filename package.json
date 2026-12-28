@@ -2,7 +2,7 @@
   "name": "jantrack",
   "version": "1.0.0",
   "private": true,
-  "description": "JanTrack - AI-powered civic complaint and public accountability platform",
+  "description": "JanTrack - civic complaint and public accountability platform",
   "scripts": {
     "install:all": "npm install --prefix server && npm install --prefix client",
     "dev": "concurrently -n server,client -c green,cyan \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
