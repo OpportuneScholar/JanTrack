@@ -33,4 +33,6 @@ notificationSchema.index({ user: 1, createdAt: -1 });
 notificationSchema.index({ user: 1, readAt: 1 });
 notificationSchema.index({ dedupeKey: 1 }, { unique: true, sparse: true });
 
-export const Notification = model<INotification>('Notification', notificationSchema);
+import { scopedModel } from '../db/demoScope';
+
+export const Notification = scopedModel('Notification', model<INotification>('Notification', notificationSchema));

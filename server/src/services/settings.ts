@@ -1,4 +1,5 @@
 import { Setting } from '../models/Setting';
+import { isDemoScopeActive } from '../db/demoScope';
 import {
   DEFAULT_SETTINGS,
   NEGATIVE_OUTCOME_POLICIES,
@@ -6,8 +7,12 @@ import {
   VERIFICATION_ELIGIBILITY_LEVELS,
 } from '../utils/constants';
 
-let cache: { value: PlatformSettings; at: number } | null = null;
+type CacheKey = 'default' | 'demo';
+const caches: Partial<Record<CacheKey, { value: PlatformSettings; at: number } | null>> = {};
 const CACHE_MS = 3000;
+function cacheKey(): CacheKey {
+  return isDemoScopeActive() ? 'demo' : 'default';
+}
 
 function coerce(key: keyof PlatformSettings, raw: unknown): unknown {
   const fallback = DEFAULT_SETTINGS[key];
@@ -42,6 +47,8 @@ function clamp(key: keyof PlatformSettings, value: number): number {
 }
 
 export async function getSettings(force = false): Promise<PlatformSettings> {
+  const key = cacheKey();
+  const cache = caches[key];
   if (!force && cache && Date.now() - cache.at < CACHE_MS) return cache.value;
   const docs = await Setting.find({ key: { $in: Object.keys(DEFAULT_SETTINGS) } }).lean();
   const value: PlatformSettings = { ...DEFAULT_SETTINGS };
@@ -55,7 +62,7 @@ export async function getSettings(force = false): Promise<PlatformSettings> {
       (value as any)[key] = clamp(key, value[key] as number);
     }
   }
-  cache = { value, at: Date.now() };
+  caches[key] = { value, at: Date.now() };
   return value;
 }
 
@@ -73,10 +80,11 @@ export async function updateSettings(
       );
     }
   }
-  cache = null;
+  caches[cacheKey()] = null;
   return getSettings(true);
 }
 
 export function clearSettingsCache(): void {
-  cache = null;
+  caches.default = null;
+  caches.demo = null;
 }

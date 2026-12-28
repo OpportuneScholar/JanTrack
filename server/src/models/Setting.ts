@@ -20,4 +20,6 @@ const settingSchema = new Schema<ISetting>(
   { timestamps: true }
 );
 
-export const Setting = model<ISetting>('Setting', settingSchema);
+import { scopedModel } from '../db/demoScope';
+
+export const Setting = scopedModel('Setting', model<ISetting>('Setting', settingSchema));

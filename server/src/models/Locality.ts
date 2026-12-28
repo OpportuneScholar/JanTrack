@@ -38,4 +38,6 @@ const localitySchema = new Schema<ILocality>(
 localitySchema.index({ name: 1, district: 1, state: 1 }, { unique: true });
 localitySchema.index({ center: '2dsphere' });
 
-export const Locality = model<ILocality>('Locality', localitySchema);
+import { scopedModel } from '../db/demoScope';
+
+export const Locality = scopedModel('Locality', model<ILocality>('Locality', localitySchema));

@@ -71,7 +71,9 @@ const userSchema = new Schema<IUser>(
 userSchema.index({ role: 1, department: 1, isActive: 1 });
 userSchema.index({ 'address.localityId': 1, role: 1, isActive: 1 });
 
-export const User = model<IUser>('User', userSchema);
+import { scopedModel } from '../db/demoScope';
+
+export const User = scopedModel('User', model<IUser>('User', userSchema));
 
 export function publicUser(u: IUser | UserDoc | Record<string, any>) {
   const dept = u.department as any;

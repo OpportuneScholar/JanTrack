@@ -11,7 +11,7 @@ Public infrastructure problems such as potholes, garbage, broken streetlights, w
 ## Key features
 
 - **Public site:** landing page with live counts, project pages, public complaint explorer with masked identities, public complaint detail, registration, login with email/password or Google, and an optional demo account panel. An admin can turn the public explorer off.
-- **Location and live time in every navbar:** the public website and the citizen, officer and administrator dashboards share one location and clock widget. It shows the detected area/city and state, a refresh location control, a continuously updating local clock and IST time. The detected place is reused across pages and after login. If location permission is denied, the user can select a locality or enter an area and state manually. Manual or GPS place is display-only and never overwrites a citizen's verified locality or locality ID.
+- **Location, live time and date in every header:** the public website and the citizen, officer and administrator dashboards share one reusable header widget. On mobile it sits in the same header row as the logo and menu (location, live time, date, then menu) at 320–430 px widths. On desktop it keeps the full pill layout. It shows the detected area/city and state, a refresh/manual location control, a continuously updating local clock, the current date and an IST label when the browser timezone is Asia/Kolkata. The detected place is reused across pages and after login. If location permission is denied, the user can select a locality or enter an area and state manually. Manual or GPS place is display-only and never overwrites a citizen's verified locality or locality ID.
 - **Accounts and roles:** citizen, officer and admin accounts with server-side role checks. Passwords use bcrypt. Sessions use an httpOnly JWT cookie. Profile edit and password change are included.
 - **Google sign-in:** "Continue with Google" below the email login button, separated by an OR divider, using the official Google Identity Services button. The backend verifies every Google ID token and checks the audience against `GOOGLE_CLIENT_ID`.
 - **Complaint intake:** title, description, category, location by browser GPS, map pin or address search, and photos up to 5 MB in JPG, PNG or WebP. Optional AI analysis uses Google Gemini when a key is set, with a clearly labelled keyword fallback when it is not.
@@ -102,7 +102,9 @@ Copy `.env.example` to `server/.env` and edit the values you need. The server al
 | `SEED_ON_START` | Seed demo data when the database is empty | `true` in development, `false` in production. Ignored in production unless `DEMO_MODE=true`, `ALLOW_DEMO_SEED=true` and `DEMO_ISOLATED_DB=true`. |
 | `DEMO_MODE` | Enables demo accounts and features. Keep `false` in production. | `false` |
 | `ALLOW_DEMO_SEED` | Extra opt-in for demo seeding in production. Keep `false` in production. | `false` |
-| `DEMO_ISOLATED_DB` | Confirms the production database is a separate demo database whose name contains `demo` (for example `jantrack-demo`). Keep `false` for production data. | `false` |
+| `DEMO_ISOLATED_DB` | Legacy flag for a dedicated demo service whose own `MONGODB_URI` points directly at a demo database. Keep `false` for production data. | `false` |
+| `DEMO_DATABASE_NAME` | Name of the separate isolated demo database used by the production service (must contain `demo`). In `render.yaml`: `jantrack-demo`. Default in production: `<production-db>-demo`. | Derived automatically in production |
+| `DISABLE_ISOLATED_DEMO` | Set `true` to turn off the integrated isolated demo database in production. | `false` |
 | `GOOGLE_CLIENT_ID` | Google OAuth Web Client ID used by the backend to verify Google ID tokens. Not a secret. | Google sign-in returns "not configured". |
 | `VITE_GOOGLE_CLIENT_ID` | Same Google OAuth Web Client ID for the Vite client build. Must be set at build time. Not a secret. | Login page shows "Google sign-in is not configured." |
 | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | Creates the first admin in production when no admin exists. Password must be at least 12 characters. | Production startup fails until they are set. Never log or commit them. |
@@ -131,36 +133,48 @@ When demo data is configured, three main demo accounts are available. Other demo
 | Officer | `roads.officer@jantrack.demo` | `Officer@1234` |
 | Admin | `admin@jantrack.demo` | `Admin@1234` |
 
-On the login page, the **Explore Demo Accounts** panel has three role buttons (Citizen Demo, Officer Demo, Admin Demo). Clicking a role fills the email and password fields and marks the role as **Selected**. It does not log in. The judge then clicks **Log in** to enter the matching dashboard.
+On the login page, the **Explore Demo Accounts** panel has three role cards (Citizen Demo, Officer Demo, Admin Demo). Clicking a card fills the email and password fields and marks the role as **Selected**. It does not log in. The judge then clicks **Log in** to enter the matching dashboard. The cards are shown only when the server has connected to the isolated demo database and verified all three accounts.
+
+**How the isolated demo database works on production**
+
+The production service (`render.yaml`) keeps the production database for real accounts only. It also connects to a second, separate MongoDB database on the same cluster for demo data:
+
+- Database name: `DEMO_DATABASE_NAME`, set to `jantrack-demo` in `render.yaml` (default if unset: `<production-db>-demo`).
+- The server seeds that demo database with fictional demo records only and verifies the three demo accounts before showing the demo cards.
+- Demo logins receive a session token tagged as demo. Every request from a demo session runs in a separate database scope and reads/writes only the demo database. Real sessions and public pages use the production database as before.
+- Demo sessions cannot access production records, and production users cannot use demo accounts. Production database name is checked to make sure the demo database is different and contains `demo` in its name.
+- If the demo database cannot be created or verified, the server logs an error, keeps running normally, and the login page shows "Demo currently unavailable".
+- To disable the integrated demo database, set `DISABLE_ISOLATED_DEMO=true`.
+- `DEMO_MODE`, `ALLOW_DEMO_SEED` and `DEMO_ISOLATED_DB` stay `false` on the production service. They are only for the optional dedicated demo service below.
 
 **Demo vs production data**
 
 - Demo accounts are fictional accounts marked `isDemo: true`. Public demo records are labelled as demonstration data.
-- Real citizens, officers and administrators are non-demo accounts. Demo accounts never access or change production data when production demo access is locked.
-- In production, demo buttons are hidden and the page shows "Demo currently unavailable" unless the full isolated demo configuration below is set.
+- Real citizens, officers and administrators are non-demo accounts in the production database. Demo accounts never read or change production data.
+- In production, demo cards are shown only when the isolated demo database is ready and all three accounts authenticate. Otherwise the page shows "Demo currently unavailable".
 - Demo passwords are public in this repository. Never keep demo accounts or demo seed data in a database with real citizen or administrative records.
 - `npm run seed` clears the configured database before seeding. Never run it against production data.
 
-**Production demo security rules**
+**Legacy production demo security rules (dedicated demo database/service only)**
 
-Demo accounts and demo seeding in production are allowed only when ALL of these are true:
+For a deployment whose own `MONGODB_URI` points directly at a demo database, demo accounts and seeding are allowed only when ALL of these are true:
 
 1. `DEMO_MODE=true`
 2. `ALLOW_DEMO_SEED=true`
 3. `DEMO_ISOLATED_DB=true`
 4. `MONGODB_URI` points to a separate demo database whose name contains `demo` (for example `jantrack-demo`).
 
-The server refuses to seed or start in production demo mode against a database whose name does not contain `demo`. `DEMO_MODE` alone never exposes demo accounts. The main production blueprint (`render.yaml`) keeps demo off.
+The server refuses to seed or start in production demo mode against a database whose name does not contain `demo`. `DEMO_MODE` alone never exposes demo accounts. The main production blueprint (`render.yaml`) keeps these three flags `false` and uses the integrated isolated demo database instead.
 
-**Separate demo deployment (recommended for hackathon judges)**
+**Optional separate demo deployment**
 
-Use `render-demo.yaml` to deploy a second, isolated Render web service (`jantrack-demo`) with its own MongoDB database:
+Use `render-demo.yaml` if you want a second, fully separate Render web service (`jantrack-demo`) with its own URL and MongoDB database:
 
 1. Create a separate MongoDB Atlas database named `jantrack-demo` (or another name containing `demo`). Do not reuse the production database.
 2. In Render: **New > Blueprint**, select this repository and the `render-demo.yaml` file. Alternatively, copy the settings into a second manual web service.
 3. Enter the manual secrets listed in the file, especially the separate demo `MONGODB_URI`, `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID`.
 4. After deploy, set `CLIENT_URL` to the final demo service URL and add that URL to the Google OAuth client's authorised JavaScript origins.
-5. Open the demo service login page. The three demo buttons fill credentials, and Log in opens the Citizen, Officer or Admin dashboard seeded with demo-only data.
+5. Open the demo service login page. The three demo cards fill credentials, and Log in opens the Citizen, Officer or Admin dashboard seeded with demo-only data.
 
 ## Google sign-in (optional)
 
@@ -216,7 +230,7 @@ Production URL: **https://jantrack-pq2k.onrender.com**
   - Required for Google sign-in: `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID` (same value).
   - Optional: `GEMINI_API_KEY`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
   - `JWT_SECRET` is generated by Render. Keep `DEMO_MODE=false`, `ALLOW_DEMO_SEED=false`, `DEMO_ISOLATED_DB=false` on the production service.
-- For an isolated hackathon demo, deploy `render-demo.yaml` as a second service with a separate demo database and the demo flags enabled on that service only.
+- For hackathon demo access, the production service uses the separate `DEMO_DATABASE_NAME` database (`jantrack-demo` by default in `render.yaml`). The production database is never seeded or used for demo sessions. `render-demo.yaml` remains available for an optional fully separate demo service.
 - `client/vercel.json` is a frontend template for a separate API host. Replace the `YOUR-JANTRACK-API.onrender.com` placeholder in both rewrites before use.
 - Health check path: `/api/health`.
 

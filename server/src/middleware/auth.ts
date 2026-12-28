@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import { User } from '../models/User';
 import { ApiError } from '../utils/errors';
 import { assertDemoSessionAllowed } from './demoGuard';
+import { isDemoScopeActive } from '../db/demoScope';
 import type { Role } from '../utils/constants';
 
 export interface AuthUser {
@@ -35,7 +36,11 @@ const COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const PASSWORD_CHANGE_ALLOWED_PATHS = ['/api/auth/change-password', '/api/auth/logout', '/api/auth/me'];
 
 export function signToken(user: { _id: unknown; role: Role }): string {
-  return jwt.sign({ sub: String(user._id), role: user.role }, env.jwtSecret, {
+  const payload: Record<string, unknown> = { sub: String(user._id), role: user.role };
+  // Demo sessions are tagged so every later request is routed to the isolated
+  // demo database instead of the production database.
+  if (isDemoScopeActive()) payload.scope = 'demo';
+  return jwt.sign(payload, env.jwtSecret, {
     expiresIn: env.jwtExpiresIn as jwt.SignOptions['expiresIn'],
   });
 }

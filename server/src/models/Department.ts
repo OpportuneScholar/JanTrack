@@ -30,4 +30,6 @@ const departmentSchema = new Schema<IDepartment>(
   { timestamps: true }
 );
 
-export const Department = model<IDepartment>('Department', departmentSchema);
+import { scopedModel } from '../db/demoScope';
+
+export const Department = scopedModel('Department', model<IDepartment>('Department', departmentSchema));

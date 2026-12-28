@@ -211,25 +211,33 @@ export default function AppLayout() {
 
       <div className="lg:pl-64">
         <div className="sticky top-0 z-30">
-        <header className="flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6">
-          <div className="flex items-center gap-3">
+        <header className="flex h-14 items-center gap-1.5 border-b border-slate-200 bg-white/95 px-2 backdrop-blur sm:gap-3 sm:px-6 lg:h-16 lg:px-4">
+          {/* Mobile/tablet header: logo, location, live time, date, menu all in one row */}
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2 lg:hidden">
+            <Logo />
+            <div className="ml-auto flex min-w-0 flex-1 items-center justify-end">
+              <LiveInfo compact />
+            </div>
             <button
-              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+              className="shrink-0 rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 sm:p-2"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open menu"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-5 w-5 sm:h-6 sm:w-6" />
             </button>
-            <span className="hidden items-center gap-1.5 text-xs font-medium text-slate-500 sm:inline-flex">
+          </div>
+          {/* Desktop header keeps the existing workspace controls */}
+          <div className="hidden flex-1 items-center gap-3 lg:flex">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
               <Database className="h-3.5 w-3.5" />
               {ROLE_LABEL[user.role]} workspace
             </span>
           </div>
-          <div className="flex items-center gap-1.5 sm:gap-3">
+          <div className="hidden items-center gap-2 lg:flex xl:gap-3">
             <LiveInfo className="hidden items-center gap-2 lg:flex" />
             <Link
               to="/explore"
-              className="hidden rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 sm:block"
+              className="inline-block rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
             >
               Public explorer
             </Link>
@@ -245,7 +253,7 @@ export default function AppLayout() {
                 </span>
               )}
             </Link>
-            <div className="hidden items-center gap-2 border-l border-slate-200 pl-3 sm:flex">
+            <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">
                 {initials(user.name)}
               </span>
@@ -264,9 +272,6 @@ export default function AppLayout() {
             </button>
           </div>
         </header>
-        <div className="border-b border-slate-200 bg-white px-4 py-2 sm:px-6 lg:hidden">
-          <LiveInfo compact />
-        </div>
         </div>
         <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <Outlet />

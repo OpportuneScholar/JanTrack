@@ -33,4 +33,6 @@ const historySchema = new Schema<IComplaintHistory>(
 
 historySchema.index({ complaint: 1, createdAt: 1 });
 
-export const ComplaintHistory = model<IComplaintHistory>('ComplaintHistory', historySchema);
+import { scopedModel } from '../db/demoScope';
+
+export const ComplaintHistory = scopedModel('ComplaintHistory', model<IComplaintHistory>('ComplaintHistory', historySchema));

@@ -38,4 +38,6 @@ residenceSchema.index(
   { unique: true, partialFilterExpression: { status: 'pending' }, name: 'one_pending_residence_request_per_user' }
 );
 
-export const ResidenceVerification = model<IResidenceVerification>('ResidenceVerification', residenceSchema);
+import { scopedModel } from '../db/demoScope';
+
+export const ResidenceVerification = scopedModel('ResidenceVerification', model<IResidenceVerification>('ResidenceVerification', residenceSchema));

@@ -4,6 +4,7 @@ import { Department } from '../models/Department';
 import { asyncHandler } from '../utils/errors';
 import { getSettings } from '../services/settings';
 import { demoAccountsAllowed } from '../middleware/demoGuard';
+import { isIntegratedDemoReady } from '../db/integratedDemo';
 import { listActiveLocalities, serializeLocality } from '../services/localities';
 
 const router = Router();
@@ -71,7 +72,7 @@ router.get(
       maxVerificationCycles: settings.maxVerificationCycles,
       verificationWindowHours: settings.verificationWindowHours,
       publicExplorerEnabled: settings.publicExplorerEnabled,
-      demoAccountsEnabled: demoAccountsAllowed(),
+      demoAccountsEnabled: demoAccountsAllowed() || isIntegratedDemoReady(),
     });
   })
 );

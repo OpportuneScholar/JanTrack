@@ -1,4 +1,10 @@
-# JanTrack - ISOLATED DEMO deployment blueprint (for hackathon judges)
+# JanTrack - OPTIONAL dedicated demo deployment blueprint (for hackathon judges)
+#
+# The production service in render.yaml now includes an isolated demo database
+# (DEMO_DATABASE_NAME=jantrack-demo) for the three demo accounts, so judges can
+# use demo access directly from the main production login page without touching
+# production data. This file is an optional extra if you want a fully separate
+# demo web service with its own URL.
 #
 # This creates a SECOND Render web service named "jantrack-demo" with its own
 # MongoDB database. It is separate from the production service in render.yaml.

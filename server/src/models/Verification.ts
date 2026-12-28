@@ -51,4 +51,6 @@ verificationSchema.index({ complaint: 1, round: 1, decision: 1 });
 verificationSchema.index({ citizen: 1, createdAt: 1 });
 verificationSchema.index({ complaint: 1, createdAt: 1 });
 
-export const Verification = model<IVerification>('Verification', verificationSchema);
+import { scopedModel } from '../db/demoScope';
+
+export const Verification = scopedModel('Verification', model<IVerification>('Verification', verificationSchema));

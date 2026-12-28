@@ -42,4 +42,6 @@ const feedbackReviewSchema = new Schema<IFeedbackReview>(
 feedbackReviewSchema.index({ complaint: 1, round: 1 });
 feedbackReviewSchema.index({ status: 1, createdAt: -1 });
 
-export const FeedbackReview = model<IFeedbackReview>('FeedbackReview', feedbackReviewSchema);
+import { scopedModel } from '../db/demoScope';
+
+export const FeedbackReview = scopedModel('FeedbackReview', model<IFeedbackReview>('FeedbackReview', feedbackReviewSchema));

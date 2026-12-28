@@ -48,4 +48,6 @@ cycleSchema.index(
 );
 cycleSchema.index({ status: 1, endsAt: 1 });
 
-export const VerificationCycle = model<IVerificationCycle>('VerificationCycle', cycleSchema);
+import { scopedModel } from '../db/demoScope';
+
+export const VerificationCycle = scopedModel('VerificationCycle', model<IVerificationCycle>('VerificationCycle', cycleSchema));

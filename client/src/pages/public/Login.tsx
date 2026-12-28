@@ -202,7 +202,7 @@ export default function Login() {
                 </span>
                 <div>
                   <h2 className="text-base font-semibold text-navy-900">Explore Demo Accounts</h2>
-                  <p className="text-sm text-slate-600">For the hackathon demonstration. Click a role to fill the form.</p>
+                  <p className="text-sm text-slate-600">For the hackathon demonstration. Click a role to fill the form. Demo accounts use a separate demo database and do not touch real JanTrack accounts.</p>
                 </div>
               </div>
               <div className="mt-4 space-y-2.5">

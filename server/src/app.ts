@@ -8,6 +8,7 @@ import rateLimit from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { env, geminiEnabled } from './config/env';
 import { errorHandler, notFoundHandler } from './middleware/error';
+import { demoLoginScope, demoRequestScope } from './middleware/demoRequest';
 import { storageMode } from './services/storage';
 import authRoutes from './routes/auth';
 import aiRoutes from './routes/ai';
@@ -94,6 +95,10 @@ export function createApp() {
   });
 
   app.use('/api', apiLimiter);
+
+  // Isolated demo database scoping. Normal production requests are untouched.
+  app.use('/api/auth/login', demoLoginScope);
+  app.use('/api', demoRequestScope);
 
   // Uploaded images (local demo storage). Cloudinary URLs are absolute and do not pass through here.
   fs.mkdirSync(env.uploadDir, { recursive: true });

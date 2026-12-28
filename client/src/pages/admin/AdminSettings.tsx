@@ -123,9 +123,9 @@ export default function AdminSettings() {
         description="Configure the verification quorum, suspicious closure rules and the public explorer. View integration status and the audit log."
       />
 
-      <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
-        <div className="space-y-6">
-          <Card>
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[1.2fr_1fr]">
+        <div className="min-w-0 space-y-6">
+          <Card className="min-w-0 overflow-hidden">
             <CardHeader title="Verification and accountability rules" description="Applies to new actions across the platform" icon={SettingsIcon} />
             <form onSubmit={save} className="space-y-4 p-5" noValidate>
               {formError && <Alert tone="error">{formError}</Alert>}
@@ -191,7 +191,7 @@ export default function AdminSettings() {
             </form>
           </Card>
 
-          <Card>
+          <Card className="min-w-0 overflow-hidden">
             <CardHeader title="Integration status" description="What is configured in this environment" icon={ShieldCheck} />
             <div className="space-y-3 p-5 text-sm">
               <div className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 px-4 py-3">
@@ -244,7 +244,7 @@ export default function AdminSettings() {
           </Card>
         </div>
 
-        <Card className="h-fit">
+        <Card className="h-fit min-w-0 overflow-hidden">
           <CardHeader title="Audit log" description="Recent system and administrator activity" icon={History} />
           {auditLoading ? (
             <PageLoader label="Loading audit log…" />

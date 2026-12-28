@@ -5,8 +5,11 @@
 #    BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD create the first admin when no admin exists).
 #    Set GOOGLE_CLIENT_ID and VITE_GOOGLE_CLIENT_ID to the same Google OAuth Web Client ID.
 # 4. CLIENT_URL is set to the production URL https://jantrack-pq2k.onrender.com.
-# Demo seeding and demo accounts stay disabled in production by default.
-# For hackathon demo accounts, deploy the separate isolated demo service in render-demo.yaml.
+# Production demo seeding stays disabled. The production service starts an isolated
+# demo database (DEMO_DATABASE_NAME, default "jantrack-demo") on the same MongoDB
+# cluster for the three hackathon demo accounts. Demo sessions only read/write that
+# separate demo database; the production database is never used for demo sessions.
+# For a fully separate demo web service, render-demo.yaml is still available.
 services:
   - type: web
     name: jantrack
@@ -45,6 +48,10 @@ services:
       - key: DEMO_ISOLATED_DB
         value: "false"
       - key: ALLOW_DEMO_SEED
+        value: "false"
+      - key: DEMO_DATABASE_NAME
+        value: jantrack-demo
+      - key: DISABLE_ISOLATED_DEMO
         value: "false"
       - key: BOOTSTRAP_ADMIN_EMAIL
         sync: false

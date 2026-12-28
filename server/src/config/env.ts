@@ -24,6 +24,11 @@ const demoMode = bool(process.env.DEMO_MODE, false);
 const allowDemoSeed = bool(process.env.ALLOW_DEMO_SEED, false);
 // Explicit operator confirmation that the configured database is dedicated to demo data.
 const demoIsolatedDb = bool(process.env.DEMO_ISOLATED_DB, false);
+// Optional name for the separate isolated demo database used by the production
+// service (default in production: "<production-db>-demo").
+const demoDatabaseName = (process.env.DEMO_DATABASE_NAME || '').trim();
+// Kill switch: set to true to disable the integrated isolated demo database.
+const disableIsolatedDemo = bool(process.env.DISABLE_ISOLATED_DEMO, false);
 // Demo seeding is never allowed in production unless the operator explicitly
 // opts in with DEMO_MODE=true, ALLOW_DEMO_SEED=true and DEMO_ISOLATED_DB=true
 // against an isolated demo database (database name must contain "demo").
@@ -65,6 +70,8 @@ export const env = {
   demoMode,
   allowDemoSeed,
   demoIsolatedDb,
+  demoDatabaseName,
+  disableIsolatedDemo,
   bootstrapAdminEmail: process.env.BOOTSTRAP_ADMIN_EMAIL || '',
   bootstrapAdminPassword: process.env.BOOTSTRAP_ADMIN_PASSWORD || '',
   bootstrapAdminName: process.env.BOOTSTRAP_ADMIN_NAME || 'JanTrack Administrator',

@@ -1,4 +1,5 @@
 import { env } from '../config/env';
+import { isDemoScopeActive } from '../db/demoScope';
 import { ApiError } from '../utils/errors';
 
 const DEMO_DB_PATTERN = /^mongodb(?:\+srv)?:\/\/[^/]+\/([^?]+)/i;
@@ -33,6 +34,8 @@ export function isIsolatedDemoDatabase(uri: string = env.mongodbUri): boolean {
  * seeding are allowed as before.
  */
 export function demoIsolationConfigured(): boolean {
+  // Requests running inside the dedicated demo database scope are isolated.
+  if (isDemoScopeActive()) return true;
   if (!env.isProd) return true;
   return Boolean(env.demoMode && env.allowDemoSeed && env.demoIsolatedDb && isIsolatedDemoDatabase());
 }
@@ -43,7 +46,7 @@ export function demoIsolationConfigured(): boolean {
  * DEMO_MODE alone never exposes demo accounts on a production database.
  */
 export function demoAccountsAllowed(): boolean {
-  return !env.isProd || demoIsolationConfigured();
+  return !env.isProd || isDemoScopeActive() || demoIsolationConfigured();
 }
 
 export function isDemoAccountBlocked(user: { isDemo?: boolean | null }): boolean {

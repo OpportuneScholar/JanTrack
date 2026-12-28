@@ -35,4 +35,6 @@ const categorySchema = new Schema<ICategory>(
   { timestamps: true }
 );
 
-export const Category = model<ICategory>('Category', categorySchema);
+import { scopedModel } from '../db/demoScope';
+
+export const Category = scopedModel('Category', model<ICategory>('Category', categorySchema));

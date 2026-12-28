@@ -31,4 +31,6 @@ const auditSchema = new Schema<IAuditLog>(
 auditSchema.index({ createdAt: -1 });
 auditSchema.index({ entityType: 1, entityId: 1 });
 
-export const AuditLog = model<IAuditLog>('AuditLog', auditSchema);
+import { scopedModel } from '../db/demoScope';
+
+export const AuditLog = scopedModel('AuditLog', model<IAuditLog>('AuditLog', auditSchema));

@@ -10,4 +10,6 @@ const counterSchema = new Schema<ICounter>({
   seq: { type: Number, default: 0 },
 });
 
-export const Counter = model<ICounter>('Counter', counterSchema);
+import { scopedModel } from '../db/demoScope';
+
+export const Counter = scopedModel('Counter', model<ICounter>('Counter', counterSchema));

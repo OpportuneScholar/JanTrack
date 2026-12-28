@@ -89,7 +89,7 @@ export default function AdminAnalytics() {
 
       <Card className="mt-6">
         <CardHeader title="Monthly complaint trends" description="Last 12 months: submitted, work completed, citizen verified" icon={BarChart3} />
-        <div className="h-80 p-4">
+        <div className="h-80 overflow-hidden p-4">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={monthly} margin={{ top: 10, right: 20, left: -15, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -108,7 +108,7 @@ export default function AdminAnalytics() {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader title="Status distribution" description="Current status of all complaints" />
-          <div className="h-72 p-4">
+          <div className="h-72 overflow-hidden p-4">
             {statusData.length ? (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -128,7 +128,7 @@ export default function AdminAnalytics() {
         </Card>
         <Card>
           <CardHeader title="Priority distribution" description="High, medium and low priority complaints" />
-          <div className="h-72 p-4">
+          <div className="h-72 overflow-hidden p-4">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={priorityData} dataKey="value" nameKey="name" innerRadius={50} outerRadius={85} paddingAngle={3}>
@@ -147,7 +147,7 @@ export default function AdminAnalytics() {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader title="Complaints by category" description="All records, including demo data" />
-          <div className="p-4" style={{ height: Math.max(280, categoryData.length * 42 + 60) }}>
+          <div className="overflow-hidden p-4" style={{ height: Math.max(280, categoryData.length * 42 + 60) }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={categoryData} layout="vertical" margin={{ top: 5, right: 25, left: 30, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
@@ -163,7 +163,7 @@ export default function AdminAnalytics() {
         </Card>
         <Card>
           <CardHeader title="Complaints by department" description="Volume, verification and overdue status" />
-          <div className="p-4" style={{ height: Math.max(280, deptData.length * 46 + 60) }}>
+          <div className="overflow-hidden p-4" style={{ height: Math.max(280, deptData.length * 46 + 60) }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={deptData} layout="vertical" margin={{ top: 5, right: 25, left: 40, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />

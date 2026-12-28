@@ -7,6 +7,7 @@ import { ensureBootstrapAdmin } from './db/bootstrap';
 import { demoAccountsAllowed, isIsolatedDemoDatabase } from './middleware/demoGuard';
 import { User } from './models/User';
 import { startSlaScheduler } from './services/slaJob';
+import { initIntegratedDemo, shutdownIntegratedDemo } from './db/integratedDemo';
 
 async function main() {
   await connectDB();
@@ -51,8 +52,13 @@ async function main() {
 
   startSlaScheduler();
 
+  // Start the isolated demo database after the production server is listening.
+  // A failure here never stops production; demo cards simply stay hidden.
+  void initIntegratedDemo();
+
   const shutdown = async () => {
     server.close();
+    await shutdownIntegratedDemo();
     await disconnectDB();
     process.exit(0);
   };

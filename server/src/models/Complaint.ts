@@ -192,4 +192,6 @@ complaintSchema.index({ slaDueAt: 1 });
 complaintSchema.index({ department: 1, createdAt: -1 });
 complaintSchema.index({ status: 1, 'location.localityId': 1, verificationSubmittedAt: -1 });
 
-export const Complaint = model<IComplaint>('Complaint', complaintSchema);
+import { scopedModel } from '../db/demoScope';
+
+export const Complaint = scopedModel('Complaint', model<IComplaint>('Complaint', complaintSchema));

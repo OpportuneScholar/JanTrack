@@ -42,4 +42,6 @@ const suspiciousSchema = new Schema<ISuspiciousClosure>(
 suspiciousSchema.index({ complaint: 1, round: 1 }, { unique: true });
 suspiciousSchema.index({ status: 1, createdAt: -1 });
 
-export const SuspiciousClosure = model<ISuspiciousClosure>('SuspiciousClosure', suspiciousSchema);
+import { scopedModel } from '../db/demoScope';
+
+export const SuspiciousClosure = scopedModel('SuspiciousClosure', model<ISuspiciousClosure>('SuspiciousClosure', suspiciousSchema));

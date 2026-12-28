@@ -33,4 +33,6 @@ const escalationSchema = new Schema<IEscalation>(
   { timestamps: true }
 );
 
-export const Escalation = model<IEscalation>('Escalation', escalationSchema);
+import { scopedModel } from '../db/demoScope';
+
+export const Escalation = scopedModel('Escalation', model<IEscalation>('Escalation', escalationSchema));
