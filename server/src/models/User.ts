@@ -30,7 +30,7 @@ export interface IUser {
   isDemo: boolean;
   mustChangePassword: boolean;
   /** Monotonic version used to revoke all previously issued JWT sessions. */
-  tokenVersion: number;
+  tokenVersion?: number;
   residenceStatus: ResidenceStatus;
   lastLoginAt?: Date | null;
   createdAt: Date;
