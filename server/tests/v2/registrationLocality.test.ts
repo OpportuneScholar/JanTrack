@@ -42,6 +42,26 @@ describe('Public registration locality search and reverse geocoding', () => {
     expect(res.body.localities.some((locality: any) => locality.name === 'Gomti Nagar')).toBe(true);
   });
 
+  it('imports official sub-district rows idempotently using LGD codes', async () => {
+    const admin = await loginAs('admin@jantrack.demo', 'Admin@1234');
+    const rows = [
+      { lgdCode: `98${Date.now().toString().slice(-8)}`, name: 'LGD Test Tehsil', district: 'LGD Test District', state: 'LGD Test State' },
+    ];
+    const first = await admin.post('/api/admin/localities/import-lgd-subdistricts').send({ rows });
+    expect(first.status).toBe(200);
+    expect(first.body.created).toBe(1);
+
+    const second = await admin.post('/api/admin/localities/import-lgd-subdistricts').send({ rows });
+    expect(second.status).toBe(200);
+    expect(second.body.created).toBe(0);
+
+    const found = await agent().get('/api/meta/localities?q=LGDTestTehsil');
+    expect(found.status).toBe(200);
+    const locality = found.body.localities.find((item: any) => item.lgdCode === rows[0].lgdCode);
+    expect(locality).toBeTruthy();
+    expect(locality.kind).toBe('subdistrict');
+  });
+
   it('stores a missing locality request until an admin approves it', async () => {
     const name = `Test Ward ${Date.now()}`;
     const submitted = await agent().post('/api/meta/locality-requests').send({
