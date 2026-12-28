@@ -32,6 +32,7 @@ import { clearSettingsCache, getSettings, updateSettings } from '../services/set
 import { storageMode } from '../services/storage';
 import { POPULATE_COMPLAINT, reloadComplaintDetail } from '../services/loader';
 import { Locality } from '../models/Locality';
+import { LocalityRequest } from '../models/LocalityRequest';
 import { FeedbackReview } from '../models/FeedbackReview';
 import { ResidenceVerification } from '../models/ResidenceVerification';
 import { VerificationCycle } from '../models/VerificationCycle';
@@ -1247,6 +1248,8 @@ const localitySchemaInput = z.object({
   boundary: z.any().optional(),
   isActive: z.boolean().optional(),
   isDemo: z.boolean().optional(),
+  kind: z.enum(['locality', 'subdistrict']).optional(),
+  lgdCode: z.string().trim().max(12).optional(),
 });
 
 function normalizePincodes(value: unknown): string[] {
@@ -1297,6 +1300,8 @@ router.post(
       boundary: input.boundary || null,
       isActive: input.isActive !== false,
       isDemo: Boolean(input.isDemo),
+      kind: input.kind || 'locality',
+      lgdCode: input.lgdCode || undefined,
     });
     await logAudit({ req, actor: admin, action: 'locality.created', entityType: 'Locality', entityId: String(doc._id), details: { name: doc.name } });
     res.status(201).json({ locality: serializeLocality(doc) });
@@ -1320,6 +1325,8 @@ router.patch(
     if (input.boundary !== undefined) doc.boundary = input.boundary || null;
     if (input.isActive !== undefined) doc.isActive = input.isActive;
     if (input.isDemo !== undefined) doc.isDemo = Boolean(input.isDemo);
+    if (input.kind !== undefined) doc.kind = input.kind;
+    if (input.lgdCode !== undefined) doc.lgdCode = input.lgdCode || undefined;
     await doc.save();
     await logAudit({ req, actor: admin, action: 'locality.updated', entityType: 'Locality', entityId: String(doc._id), details: { name: doc.name, isActive: doc.isActive } });
     res.json({ locality: serializeLocality(doc) });
@@ -1342,6 +1349,83 @@ router.delete(
 );
 
 // ---------------------------------------------------------------------------
+const lgdImportSchema = z.object({
+  rows: z.array(z.object({
+    lgdCode: z.string().trim().min(1).max(12),
+    name: z.string().trim().min(2).max(120),
+    district: z.string().trim().min(2).max(120),
+    state: z.string().trim().min(2).max(120),
+  })).min(1).max(500),
+});
+
+router.post(
+  '/localities/import-lgd-subdistricts',
+  asyncHandler(async (req, res) => {
+    const admin = req.user!;
+    const input = parseWith(lgdImportSchema, req.body);
+    const uniqueRows = Array.from(new Map(input.rows.map((row) => [row.lgdCode, row])).values());
+    const result = await Locality.bulkWrite(uniqueRows.map((row) => ({
+      updateOne: {
+        filter: { $or: [ { lgdCode: row.lgdCode }, { name: row.name, district: row.district, state: row.state } ] },
+        update: {
+          $set: { name: row.name, district: row.district, state: row.state, tehsil: row.name, kind: 'subdistrict', lgdCode: row.lgdCode, isActive: true },
+          $setOnInsert: { pincodes: [], center: { type: 'Point', coordinates: [0, 0] }, isDemo: false },
+        },
+        upsert: true,
+      },
+    })), { ordered: false });
+    await logAudit({ req, actor: admin, action: 'locality.lgd_subdistricts_imported', entityType: 'Locality', entityId: 'lgd-bulk-import', details: { rowsReceived: input.rows.length, uniqueRows: uniqueRows.length, upserted: result.upsertedCount, modified: result.modifiedCount } });
+    res.json({ message: 'LGD sub-district rows imported.', rowsReceived: input.rows.length, uniqueRows: uniqueRows.length, created: result.upsertedCount, updated: result.modifiedCount });
+  })
+);
+
+router.get(
+  '/locality-requests',
+  asyncHandler(async (req, res) => {
+    const status = ['pending', 'approved', 'rejected'].includes(String(req.query.status)) ? String(req.query.status) : 'pending';
+    const items = await LocalityRequest.find({ status }).sort({ createdAt: -1 }).limit(200).populate('reviewedBy', 'name').populate('approvedLocality', 'name').lean();
+    res.json({ items: items.map((row: any) => ({
+      id: String(row._id), name: row.name, district: row.district, state: row.state, pincode: row.pincode || '',
+      requesterEmail: row.requesterEmail, status: row.status, decisionNote: row.decisionNote || '',
+      reviewedAt: row.reviewedAt || null, reviewerName: row.reviewedBy?.name || '',
+      approvedLocalityName: row.approvedLocality?.name || '', createdAt: row.createdAt,
+    })) });
+  })
+);
+
+router.patch(
+  '/locality-requests/:id',
+  asyncHandler(async (req, res) => {
+    const admin = req.user!;
+    if (!isValidObjectId(req.params.id)) throw new ApiError(404, 'Locality request not found.');
+    const input = parseWith(z.object({ action: z.enum(['approve', 'reject']), note: z.string().trim().max(1000).optional().default('') }), req.body);
+    const row = await LocalityRequest.findById(req.params.id);
+    if (!row) throw new ApiError(404, 'Locality request not found.', 'NOT_FOUND');
+    if (row.status !== 'pending') throw new ApiError(409, 'This locality request has already been reviewed.', 'ALREADY_REVIEWED');
+    let locality: any = null;
+    if (input.action === 'approve') {
+      locality = await Locality.findOne({ name: row.name, district: row.district, state: row.state });
+      if (!locality) {
+        locality = await Locality.create({ name: row.name, district: row.district, state: row.state, pincodes: row.pincode ? [row.pincode] : [], isActive: true, isDemo: false, kind: 'locality' });
+      } else {
+        locality.isActive = true;
+        if (row.pincode && !locality.pincodes.includes(row.pincode)) locality.pincodes.push(row.pincode);
+        await locality.save();
+      }
+      row.approvedLocality = locality._id;
+      row.status = 'approved';
+    } else {
+      row.status = 'rejected';
+    }
+    row.decisionNote = input.note;
+    row.reviewedBy = new Types.ObjectId(admin.id);
+    row.reviewedAt = new Date();
+    await row.save();
+    await logAudit({ req, actor: admin, action: 'locality_request.reviewed', entityType: 'LocalityRequest', entityId: String(row._id), details: { action: input.action, localityId: locality ? String(locality._id) : null, note: input.note } });
+    res.json({ message: input.action === 'approve' ? 'Locality approved and added to the registration list.' : 'Locality request rejected.', request: { id: String(row._id), status: row.status, locality: locality ? serializeLocality(locality) : null } });
+  })
+);
+
 // Admin-assisted residence checks
 // ---------------------------------------------------------------------------
 

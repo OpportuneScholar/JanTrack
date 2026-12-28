@@ -40,6 +40,15 @@ export interface IComplaintLocation {
   localityId?: Types.ObjectId | null;
 }
 
+export interface IOfficialSubmission {
+  portal: 'cpgrams' | 'jansunwai_up';
+  status: 'started' | 'submitted';
+  referenceNumber?: string;
+  startedAt: Date;
+  submittedAt?: Date | null;
+  submittedBy: Types.ObjectId;
+}
+
 export interface IComplaint {
   _id: Types.ObjectId;
   complaintId: string;
@@ -80,6 +89,7 @@ export interface IComplaint {
   frontlineCompletionNote?: string;
   frontlineCompletionAt?: Date | null;
   frontlineCompletionBy?: Types.ObjectId | null;
+  officialSubmissions: IOfficialSubmission[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -136,6 +146,18 @@ const locationSchema = new Schema<IComplaintLocation>(
   { _id: false }
 );
 
+const officialSubmissionSchema = new Schema<IOfficialSubmission>(
+  {
+    portal: { type: String, enum: ['cpgrams', 'jansunwai_up'], required: true },
+    status: { type: String, enum: ['started', 'submitted'], required: true, default: 'started' },
+    referenceNumber: { type: String, trim: true, maxlength: 100 },
+    startedAt: { type: Date, default: Date.now },
+    submittedAt: { type: Date, default: null },
+    submittedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  },
+  { _id: true }
+);
+
 const complaintSchema = new Schema<IComplaint>(
   {
     complaintId: { type: String, required: true, unique: true },
@@ -189,6 +211,7 @@ const complaintSchema = new Schema<IComplaint>(
     frontlineCompletionNote: { type: String, maxlength: 2000 },
     frontlineCompletionAt: { type: Date, default: null },
     frontlineCompletionBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    officialSubmissions: { type: [officialSubmissionSchema], default: [] },
   },
   { timestamps: true }
 );

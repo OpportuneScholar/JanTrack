@@ -38,6 +38,8 @@ export function serializeLocality(l: any) {
     center: l.center || null,
     isActive: Boolean(l.isActive),
     isDemo: Boolean(l.isDemo),
+    kind: l.kind === 'subdistrict' ? 'subdistrict' : 'locality',
+    lgdCode: l.lgdCode || '',
   };
 }
 
@@ -56,6 +58,7 @@ export async function ensureDemoLocalities(isDemo = true): Promise<any[]> {
           center: { type: 'Point', coordinates: def.center },
           isActive: true,
           isDemo,
+          kind: 'locality',
         },
       },
       { upsert: true, new: true, setDefaultsOnInsert: true }
@@ -68,10 +71,13 @@ export async function ensureDemoLocalities(isDemo = true): Promise<any[]> {
 export async function listActiveLocalities(q?: string) {
   const filter: Record<string, any> = { isActive: true };
   if (q && q.trim()) {
-    const rx = new RegExp(escapeRegex(q.trim()), 'i');
+    // Match spacing and hyphen variations such as "Gomtinagar" vs "Gomti Nagar".
+    const compact = q.trim().replaceAll(' ', '').replaceAll('-', '').replaceAll('_', '').replaceAll('.', '');
+    const flexible = compact.split('').map((char) => escapeRegex(char)).join(String.fromCharCode(92) + 's*');
+    const rx = new RegExp(flexible, 'i');
     filter.$or = [{ name: rx }, { district: rx }, { tehsil: rx }, { state: rx }, { pincodes: rx }];
   }
-  return Locality.find(filter).sort({ name: 1 }).limit(200).lean();
+  return Locality.find(filter).sort({ kind: 1, name: 1 }).limit(200).lean();
 }
 
 export async function getActiveLocalityById(id: string) {

@@ -7,6 +7,10 @@ import { demoAccountsAllowed } from '../middleware/demoGuard';
 import { JUDGE_DEMO_ACCOUNTS, isIntegratedDemoReady, judgeDemoAvailable } from '../db/integratedDemo';
 import { env } from '../config/env';
 import { listActiveLocalities, serializeLocality } from '../services/localities';
+import { Locality } from '../models/Locality';
+import { LocalityRequest } from '../models/LocalityRequest';
+import { parseWith } from '../utils/validate';
+import { z } from 'zod';
 
 const router = Router();
 
@@ -62,6 +66,36 @@ router.get(
   })
 );
 
+const localityRequestSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  district: z.string().trim().min(2).max(120),
+  state: z.string().trim().min(2).max(120),
+  pincode: z.string().trim().max(12).optional().or(z.literal('')),
+  requesterEmail: z.string().trim().email().max(120),
+});
+
+router.post(
+  '/locality-requests',
+  asyncHandler(async (req, res) => {
+    const input = parseWith(localityRequestSchema, req.body);
+    const normalized = (value: string) => value.toLowerCase().replaceAll(' ', '').replaceAll('-', '').trim();
+    const name = input.name.replaceAll('  ', ' ').trim();
+    const district = input.district.replaceAll('  ', ' ').trim();
+    const state = input.state.replaceAll('  ', ' ').trim();
+    const existing = await Locality.find({ isActive: true }).select('name district state').lean();
+    if (existing.some((row: any) => normalized(row.name) === normalized(name) && normalized(row.district) === normalized(district) && normalized(row.state) === normalized(state))) {
+      res.status(409).json({ error: { message: 'This locality is already available. Search its name and select it from the list.', code: 'LOCALITY_ALREADY_EXISTS' } });
+      return;
+    }
+    const pendingRows = await LocalityRequest.find({ status: 'pending' }).select('name district state').lean();
+    if (pendingRows.some((row: any) => normalized(row.name) === normalized(name) && normalized(row.district) === normalized(district) && normalized(row.state) === normalized(state))) {
+      res.status(200).json({ message: 'A request for this locality is already waiting for administrator review.' });
+      return;
+    }
+    const request = await LocalityRequest.create({ name, district, state, pincode: input.pincode || undefined, requesterEmail: input.requesterEmail.toLowerCase(), status: 'pending' });
+    res.status(201).json({ message: 'Locality request submitted. An administrator must review and approve it before it appears in registration.', requestId: String(request._id) });
+  })
+);
 router.get(
   '/status-options',
   asyncHandler(async (_req, res) => {

@@ -94,6 +94,7 @@ export default function GoogleRegistrationForm({ pending, onCancel, onDone }: Go
           id="google-locality"
           value={localityId}
           onChange={setLocalityId}
+          requesterEmail={pending.profile.email || ''}
           hint="GPS is optional and is not proof of residence."
         />
       </Field>
