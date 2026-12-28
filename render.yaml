@@ -16,7 +16,7 @@ services:
     runtime: node
     plan: free
     healthCheckPath: /api/health
-    buildCommand: npm install --include=dev --prefix server && npm install --include=dev --prefix client && npm run build --prefix client && npm run build --prefix server
+    buildCommand: npm install --include=dev --prefix server && npm install --include=dev --prefix client && npm run build --prefix client && npm run build --prefix server && npm prune --omit=dev --prefix server && npm prune --omit=dev --prefix client
     startCommand: npm run start --prefix server
     envVars:
       - key: NODE_ENV

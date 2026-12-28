@@ -66,6 +66,7 @@ export default function SubmitComplaint() {
   const [priority, setPriority] = useState<'high' | 'medium' | 'low'>('medium');
   const [severity, setSeverity] = useState<'minor' | 'moderate' | 'major' | 'critical'>('moderate');
   const [analysis, setAnalysis] = useState<AiAnalysis | null>(null);
+  const [aiAttestation, setAiAttestation] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzeError, setAnalyzeError] = useState('');
   const [aiEdited, setAiEdited] = useState(false);
@@ -181,6 +182,7 @@ export default function SubmitComplaint() {
     setErrors((e) => ({ ...e, ...errs }));
     if (Object.keys(errs).length > 0) return;
 
+    setAiAttestation(null);
     const fd = new FormData();
     fd.append('title', title.trim());
     fd.append('description', description.trim());
@@ -193,9 +195,10 @@ export default function SubmitComplaint() {
 
     setAnalyzing(true);
     try {
-      const data = await api<{ analysis: AiAnalysis }>('/ai/analyze', { method: 'POST', formData: fd });
+      const data = await api<{ analysis: AiAnalysis; attestation: string }>('/ai/analyze', { method: 'POST', formData: fd });
       const a = data.analysis;
       setAnalysis(a);
+      setAiAttestation(data.attestation);
       setAiEdited(false);
       if (a.categoryId) setCategoryId(a.categoryId);
       setPriority(a.suggestedPriority);
@@ -372,24 +375,7 @@ export default function SubmitComplaint() {
         source: locSource,
       })
     );
-    if (analysis) {
-      fd.append(
-        'ai',
-        JSON.stringify({
-          source: analysis.source,
-          categoryName: analysis.categoryName,
-          suggestedDepartment: analysis.suggestedDepartment,
-          suggestedPriority: analysis.suggestedPriority,
-          severity: analysis.severity,
-          summary: analysis.summary,
-          improvedTitle: analysis.improvedTitle,
-          improvedDescription: analysis.improvedDescription,
-          confidence: analysis.confidence,
-          reasoning: analysis.reasoning,
-          analyzedAt: new Date().toISOString(),
-        })
-      );
-    }
+    if (aiAttestation) fd.append('aiAttestation', aiAttestation);
     photos.forEach((p) => fd.append('images', p.file));
     if (areaAcknowledged) fd.append('duplicateAcknowledged', 'true');
 

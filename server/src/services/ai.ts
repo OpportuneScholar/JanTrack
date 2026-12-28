@@ -1,3 +1,5 @@
+import { createHash, createHmac } from 'node:crypto';
+import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { geminiEnabled, env } from '../config/env';
 import { Category } from '../models/Category';
@@ -26,6 +28,101 @@ export interface AiInput {
   pincode?: string;
   address?: string;
   image?: { buffer: Buffer; mimetype: string };
+}
+
+const aiAnalysisSchema = z.object({
+  source: z.enum(['gemini', 'fallback']),
+  categoryId: z.string().nullable(),
+  categoryName: z.string().max(120),
+  suggestedDepartment: z.string().max(120),
+  suggestedPriority: z.enum(['high', 'medium', 'low']),
+  severity: z.enum(['minor', 'moderate', 'major', 'critical']),
+  summary: z.string().max(800),
+  improvedTitle: z.string().max(140),
+  improvedDescription: z.string().max(2500),
+  confidence: z.number().min(0).max(1),
+  reasoning: z.string().max(1000),
+});
+
+const aiAttestationSecret = createHmac('sha256', env.jwtSecret)
+  .update('jantrack:complaint-ai-attestation:v1')
+  .digest();
+
+function normalizeAttestationText(value?: string): string {
+  return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
+function aiInputFingerprint(input: AiInput): string {
+  const imageHash = input.image
+    ? createHash('sha256').update(input.image.buffer).digest('hex')
+    : null;
+  const canonical = {
+    title: normalizeAttestationText(input.title),
+    description: normalizeAttestationText(input.description),
+    address: normalizeAttestationText(input.address),
+    area: normalizeAttestationText(input.area),
+    district: normalizeAttestationText(input.district),
+    state: normalizeAttestationText(input.state),
+    pincode: normalizeAttestationText(input.pincode),
+    imageHash,
+    imageMimeType: input.image?.mimetype || null,
+  };
+  return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
+}
+
+/**
+ * Signs server-produced AI output. The fingerprint is bound to the final
+ * title/description shown in the form, the selected location, and the first
+ * uploaded image so client edits or forged metadata cannot be persisted.
+ */
+export function createAiAttestation(userId: string, input: AiInput, analysis: AiAnalysis): string {
+  const boundInput: AiInput = {
+    ...input,
+    title: analysis.improvedTitle,
+    description: analysis.improvedDescription,
+  };
+  return jwt.sign(
+    {
+      purpose: 'complaint_ai_analysis',
+      fingerprint: aiInputFingerprint(boundInput),
+      analysis,
+    },
+    aiAttestationSecret,
+    {
+      expiresIn: '15m',
+      issuer: 'jantrack-api',
+      audience: 'jantrack-ai-analysis',
+      subject: userId,
+    }
+  );
+}
+
+/** Returns null for expired, edited, cross-user, or client-forged analysis. */
+export function verifyAiAttestation(
+  token: string,
+  userId: string,
+  input: AiInput
+): { analysis: AiAnalysis; analyzedAt: Date } | null {
+  if (!token || token.length > 12000) return null;
+  try {
+    const payload = jwt.verify(token, aiAttestationSecret, {
+      issuer: 'jantrack-api',
+      audience: 'jantrack-ai-analysis',
+    }) as jwt.JwtPayload & { purpose?: string; fingerprint?: string; analysis?: unknown };
+    if (
+      payload.sub !== userId ||
+      payload.purpose !== 'complaint_ai_analysis' ||
+      payload.fingerprint !== aiInputFingerprint(input)
+    ) return null;
+    const parsed = aiAnalysisSchema.safeParse(payload.analysis);
+    if (!parsed.success) return null;
+    return {
+      analysis: parsed.data,
+      analyzedAt: new Date(Number(payload.iat || Math.floor(Date.now() / 1000)) * 1000),
+    };
+  } catch {
+    return null;
+  }
 }
 
 interface CategoryInfo {

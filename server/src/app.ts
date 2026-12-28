@@ -5,11 +5,9 @@ import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
-import mongoose from 'mongoose';
-import { env, geminiEnabled } from './config/env';
+import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middleware/error';
 import { demoLoginScope, demoRequestScope } from './middleware/demoRequest';
-import { storageMode } from './services/storage';
 import authRoutes from './routes/auth';
 import aiRoutes from './routes/ai';
 import locationRoutes from './routes/location';
@@ -41,7 +39,22 @@ export function createApp() {
 
   app.use(
     helmet({
-      contentSecurityPolicy: false,
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          formAction: ["'self'"],
+          scriptSrc: ["'self'", 'https://accounts.google.com'],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+          fontSrc: ["'self'", 'data:', 'https:'],
+          connectSrc: ["'self'", 'https://accounts.google.com', 'https://oauth2.googleapis.com', 'https://nominatim.openstreetmap.org'],
+          frameSrc: ["'self'", 'https://accounts.google.com'],
+        },
+      },
       crossOriginResourcePolicy: { policy: 'cross-origin' },
       // Google Identity Services opens a popup and returns the credential to
       // this page with postMessage. The default "same-origin" policy removes
@@ -63,6 +76,11 @@ export function createApp() {
     );
   }
 
+  app.use((req, res, next) => {
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), payment=()');
+    next();
+  });
+
   app.use(
     cors({
       origin(origin, callback) {
@@ -74,23 +92,56 @@ export function createApp() {
     })
   );
 
+  const apiLimiter = buildRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    limit: 600,
+    message: 'Too many requests. Please wait a few minutes and try again.',
+  });
+  app.use('/api', apiLimiter);
+
+  // Reject browser-originated cross-site state changes. SameSite=Lax cookies
+  // are useful defense-in-depth, but Origin validation also protects against
+  // hostile sibling subdomains that are considered same-site by browsers.
+  const unsafeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+  app.use('/api', (req, res, next) => {
+    if (!unsafeMethods.has(req.method)) return next();
+    const origin = req.get('origin');
+    const fetchSite = req.get('sec-fetch-site');
+    if ((origin && !allowedOrigins.includes(origin)) || fetchSite === 'cross-site') {
+      res.status(403).json({
+        error: { message: 'This request origin is not allowed.', code: 'ORIGIN_NOT_ALLOWED' },
+      });
+      return;
+    }
+    next();
+  });
+
+  // Do not pass Brotli-compressed request bodies into Node's decompressor.
+  // Gzip/deflate remain supported; this is defense-in-depth for Node runtimes
+  // that may not yet include the patched Brotli decoder.
+  app.use('/api', (req, res, next) => {
+    const encoding = (req.get('content-encoding') || 'identity').trim().toLowerCase();
+    if (!['identity', 'gzip', 'deflate'].includes(encoding)) {
+      res.status(415).json({
+        error: { message: 'Unsupported request content encoding.', code: 'UNSUPPORTED_CONTENT_ENCODING' },
+      });
+      return;
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(cookieParser());
 
-  const apiLimiter = buildRateLimiter({
-    windowMs: 15 * 60 * 1000,
-    limit: 1200,
-    message: 'Too many requests. Please wait a few minutes and try again.',
-  });
   const authLimiter = buildRateLimiter({
     windowMs: 15 * 60 * 1000,
-    limit: 40,
+    limit: 20,
     message: 'Too many login or registration attempts. Please wait 15 minutes and try again.',
   });
   const aiLimiter = buildRateLimiter({
-    windowMs: 10 * 60 * 1000,
-    limit: 25,
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
     message: 'AI analysis limit reached. Please wait a few minutes and try again.',
   });
   const locationLimiter = buildRateLimiter({
@@ -104,7 +155,11 @@ export function createApp() {
     message: 'Too many locality requests from this connection. Please try again tomorrow.',
   });
 
-  app.use('/api', apiLimiter);
+  // Prevent browsers and intermediary caches from storing authenticated API data.
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
 
   // Isolated demo database scoping. Normal production requests are untouched.
   app.use('/api/auth/login', demoLoginScope);
@@ -124,14 +179,9 @@ export function createApp() {
   );
 
   app.get('/api/health', (_req, res) => {
-    res.json({
-      status: 'ok',
-      service: 'JanTrack API',
-      time: new Date().toISOString(),
-      database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-      storage: storageMode(),
-      ai: geminiEnabled ? 'gemini' : 'keyword-fallback',
-    });
+    // Keep the platform health check useful without exposing infrastructure state.
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ status: 'ok', service: 'JanTrack API', time: new Date().toISOString() });
   });
 
   app.use('/api/auth', authLimiter, authRoutes);

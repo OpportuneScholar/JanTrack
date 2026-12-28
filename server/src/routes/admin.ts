@@ -462,6 +462,7 @@ router.post(
       phone: input.phone || undefined,
       isActive: true,
       isDemo: false,
+      mustChangePassword: true,
     });
     await logAudit({ req, actor: admin, action: 'user.created', entityType: 'User', entityId: String(user._id), details: { email: input.email, role: input.role, departmentId: input.departmentId || null } });
     const populated = await User.findById(user._id).populate('department', 'name code').lean();
@@ -490,6 +491,8 @@ router.patch(
     if (isSelf && input.role && input.role !== user.role) throw new ApiError(400, 'You cannot change your own role.');
     if (isSelf && input.isActive === false) throw new ApiError(400, 'You cannot deactivate your own account.');
 
+    const previousRole = user.role;
+    const previousActive = user.isActive;
     const nextRole = input.role ?? user.role;
     const currentDeptId = (user.department as any)?._id ? String((user.department as any)._id) : null;
     let nextDeptId: string | null = input.departmentId !== undefined ? input.departmentId : currentDeptId;
@@ -507,6 +510,11 @@ router.patch(
     if (input.isActive !== undefined) user.isActive = input.isActive;
     user.role = nextRole;
     user.department = nextDeptId ? new Types.ObjectId(nextDeptId) : null;
+    const authChanged =
+      nextRole !== previousRole ||
+      (input.isActive !== undefined && input.isActive !== previousActive) ||
+      nextDeptId !== currentDeptId;
+    if (authChanged) user.tokenVersion = Number(user.tokenVersion || 0) + 1;
     await user.save();
     await logAudit({ req, actor: admin, action: 'user.updated', entityType: 'User', entityId: String(user._id), details: { role: nextRole, departmentId: nextDeptId, isActive: user.isActive } });
     const populated = await User.findById(user._id).populate('department', 'name code').lean();
@@ -523,6 +531,8 @@ router.post(
     const user = await User.findById(req.params.id).select('+passwordHash');
     if (!user) throw new ApiError(404, 'User not found.', 'NOT_FOUND');
     user.passwordHash = await bcrypt.hash(input.newPassword, 10);
+    user.mustChangePassword = true;
+    user.tokenVersion = Number(user.tokenVersion || 0) + 1;
     await user.save();
     await logAudit({ req, actor: admin, action: 'user.password_reset', entityType: 'User', entityId: String(user._id) });
     res.json({ message: `Password reset for ${user.email}.` });
@@ -1384,7 +1394,9 @@ router.post(
 router.get(
   '/locality-requests',
   asyncHandler(async (req, res) => {
-    const status = ['pending', 'approved', 'rejected'].includes(String(req.query.status)) ? String(req.query.status) : 'pending';
+    const requestedStatus = String(req.query.status);
+    const status: 'pending' | 'approved' | 'rejected' =
+      requestedStatus === 'approved' || requestedStatus === 'rejected' ? requestedStatus : 'pending';
     const items = await LocalityRequest.find({ status }).sort({ createdAt: -1 }).limit(200).populate('reviewedBy', 'name').populate('approvedLocality', 'name').lean();
     res.json({ items: items.map((row: any) => ({
       id: String(row._id), name: row.name, district: row.district, state: row.state, pincode: row.pincode || '',

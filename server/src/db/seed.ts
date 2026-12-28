@@ -204,7 +204,7 @@ export async function seedDatabase(opts: { force?: boolean } = {}): Promise<{ se
       department: deptDocs[c.dept]._id,
       description: c.description,
       keywords: c.keywords,
-      basePriority: c.basePriority,
+      basePriority: c.basePriority as Priority,
       isActive: true,
     });
   }

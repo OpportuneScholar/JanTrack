@@ -84,6 +84,46 @@ describe('Authentication', () => {
     expect((await a.get('/api/auth/me')).status).toBe(401);
   });
 
+  it('revokes a copied JWT after logout', async () => {
+    const a = agent();
+    const login = await a.post('/api/auth/login').send(MAIN_CITIZEN);
+    expect(login.status).toBe(200);
+    const cookie = (login.headers['set-cookie'] as string[])[0].split(';')[0];
+
+    const out = await a.post('/api/auth/logout');
+    expect(out.status).toBe(200);
+
+    const replay = await agent().get('/api/auth/me').set('Cookie', cookie);
+    expect(replay.status).toBe(401);
+    expect(replay.body.error?.code).toBe('SESSION_REVOKED');
+  });
+
+  it('revokes other sessions when a citizen changes their password', async () => {
+    const email = 'session.revoke@example.com';
+    const password = 'Citizen@1234';
+    const primary = agent();
+    const secondary = agent();
+    const registered = await primary.post('/api/auth/register').send({
+      name: 'Session Test',
+      email,
+      password,
+      area: 'Gomti Nagar',
+      acceptTerms: true,
+    });
+    expect(registered.status).toBe(201);
+    expect((await secondary.post('/api/auth/login').send({ email, password })).status).toBe(200);
+
+    const changed = await primary.post('/api/auth/change-password').send({
+      currentPassword: password,
+      newPassword: 'NewPass@1234',
+    });
+    expect(changed.status).toBe(200);
+    expect((await primary.get('/api/auth/me')).status).toBe(200);
+    const revoked = await secondary.get('/api/auth/me');
+    expect(revoked.status).toBe(401);
+    expect(revoked.body.error?.code).toBe('SESSION_REVOKED');
+  });
+
   it('changes the password only with the correct current password', async () => {
     const a = agent();
     const reg = await a

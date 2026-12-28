@@ -15,10 +15,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -36,6 +36,12 @@ jobs:
       - name: Install server dependencies
         run: npm ci --prefix server
 
+      - name: Audit server dependencies
+        run: npm audit --audit-level=low --prefix server
+
+      - name: Audit client dependencies
+        run: npm audit --audit-level=low --prefix client
+
       - name: Type-check server
         run: npm run typecheck --prefix server
 
@@ -47,3 +53,8 @@ jobs:
 
       - name: Run server tests
         run: npm test --prefix server
+
+      - name: Verify production dependency pruning
+        run: |
+          npm prune --omit=dev --prefix server
+          npm prune --omit=dev --prefix client

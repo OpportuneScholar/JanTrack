@@ -45,6 +45,7 @@ import { resolveLocalityInput } from '../services/localities';
 import { VerificationCycle } from '../models/VerificationCycle';
 import { Locality } from '../models/Locality';
 import { castVote, checkEligibility, hashIp, idOf as vIdOf } from '../services/verification';
+import { verifyAiAttestation } from '../services/ai';
 
 const router = Router();
 router.use(requireAuth);
@@ -62,19 +63,6 @@ const locationInputSchema = z.object({
   localityId: z.string().trim().optional().or(z.literal('')),
 });
 
-const aiInputSchema = z.object({
-  source: z.enum(['gemini', 'fallback', 'none']).optional().default('none'),
-  categoryName: z.string().max(120).optional(),
-  suggestedDepartment: z.string().max(120).optional(),
-  suggestedPriority: z.string().max(20).optional(),
-  severity: z.string().max(20).optional(),
-  summary: z.string().max(800).optional(),
-  improvedTitle: z.string().max(140).optional(),
-  improvedDescription: z.string().max(2500).optional(),
-  confidence: z.coerce.number().min(0).max(1).optional(),
-  reasoning: z.string().max(1000).optional(),
-  analyzedAt: z.string().optional(),
-});
 
 const createSchema = z.object({
   title: z.string().trim().min(5, 'Title must be at least 5 characters.').max(140),
@@ -92,9 +80,19 @@ router.post(
     const user = req.user!;
     const data = parseWith(createSchema, req.body);
     const location = parseWith(locationInputSchema, parseJsonField(req.body.location) ?? {});
-    const aiRaw = parseJsonField(req.body.ai);
-    const aiData = parseWith(aiInputSchema, aiRaw || {});
     const files = assertValidImages(req.files as Express.Multer.File[] | undefined);
+    const aiInput = {
+      title: data.title,
+      description: data.description,
+      address: location.address || undefined,
+      area: location.area || undefined,
+      district: location.district || undefined,
+      state: location.state || undefined,
+      pincode: location.pincode || undefined,
+      image: files[0] ? { buffer: files[0].buffer, mimetype: files[0].mimetype } : undefined,
+    };
+    const aiToken = typeof req.body.aiAttestation === 'string' ? req.body.aiAttestation : '';
+    const verifiedAi = verifyAiAttestation(aiToken, user.id, aiInput);
 
     // Resolve the active locality. The server fills the area display snapshot from the locality name.
     const locality = await resolveLocalityInput({ localityId: (location as any).localityId, area: location.area });
@@ -132,20 +130,11 @@ router.post(
     const officer = await pickOfficerForDepartment(String(department._id));
     const complaintId = await nextComplaintId();
 
-    const ai: Record<string, unknown> = { source: aiData.source };
-    if (aiData.categoryName) ai.categoryName = aiData.categoryName;
-    if (aiData.suggestedDepartment) ai.suggestedDepartment = aiData.suggestedDepartment;
-    if (aiData.suggestedPriority) ai.suggestedPriority = aiData.suggestedPriority;
-    if (aiData.severity) ai.severity = aiData.severity;
-    if (aiData.summary) ai.summary = aiData.summary;
-    if (aiData.improvedTitle) ai.improvedTitle = aiData.improvedTitle;
-    if (aiData.improvedDescription) ai.improvedDescription = aiData.improvedDescription;
-    if (aiData.confidence !== undefined) ai.confidence = aiData.confidence;
-    if (aiData.reasoning) ai.reasoning = aiData.reasoning;
-    if (aiData.analyzedAt) {
-      const parsed = new Date(aiData.analyzedAt);
-      if (!Number.isNaN(parsed.getTime())) ai.analyzedAt = parsed;
-    }
+    // Only persist AI metadata when it is server-signed, unexpired, and bound
+    // to this user's exact complaint text, location, and first image.
+    const ai: Record<string, unknown> = verifiedAi
+      ? { ...verifiedAi.analysis, analyzedAt: verifiedAi.analyzedAt }
+      : { source: 'none' };
 
     const complaint = await Complaint.create({
       complaintId,
@@ -238,7 +227,7 @@ router.post(
       action: 'complaint.created',
       entityType: 'Complaint',
       entityId: String(complaint._id),
-      details: { complaintId, category: (category as any).name, department: (department as any).name, priority: data.priority, aiSource: aiData.source },
+      details: { complaintId, category: (category as any).name, department: (department as any).name, priority: data.priority, aiSource: verifiedAi?.analysis.source || 'none' },
     });
 
     const detail = await reloadComplaintDetail(String(complaint._id), user);

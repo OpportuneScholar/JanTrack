@@ -178,6 +178,7 @@ describe('Administrator management', () => {
     });
     expect(created.status).toBe(201);
     expect(created.body.user.role).toBe('officer');
+    expect(created.body.user.mustChangePassword).toBe(true);
     expect(created.body.user.department?.code).toBe('ELEC');
 
     const { agent: citizen } = await freshCitizen('Sneaky User Creator', 'sneaky');
@@ -190,13 +191,19 @@ describe('Administrator management', () => {
     expect(forbidden.status).toBe(403);
 
     const newOfficer = await loginAs('new.elec.officer@test.local', 'Officer@1234');
+    expect((await newOfficer.get('/api/officer/dashboard')).status).toBe(403);
+    const passwordChange = await newOfficer.post('/api/auth/change-password').send({
+      currentPassword: 'Officer@1234',
+      newPassword: 'Officer@New1234',
+    });
+    expect(passwordChange.status).toBe(200);
     expect((await newOfficer.get('/api/officer/dashboard')).status).toBe(200);
     expect((await newOfficer.get('/api/admin/dashboard')).status).toBe(403);
 
     // Deactivating the account blocks login.
     const deactivate = await admin.patch(`/api/admin/users/${created.body.user.id}`).send({ isActive: false });
     expect(deactivate.status).toBe(200);
-    const blocked = await agent().post('/api/auth/login').send({ email: 'new.elec.officer@test.local', password: 'Officer@1234' });
+    const blocked = await agent().post('/api/auth/login').send({ email: 'new.elec.officer@test.local', password: 'Officer@New1234' });
     expect(blocked.status).toBe(401);
   });
 
