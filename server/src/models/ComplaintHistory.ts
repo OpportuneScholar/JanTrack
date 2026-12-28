@@ -8,7 +8,7 @@ export interface IComplaintHistory {
   toStatus: ComplaintStatus;
   action: string;
   changedBy?: Types.ObjectId | null;
-  changedByRole: 'citizen' | 'officer' | 'admin' | 'system';
+  changedByRole: 'citizen' | 'officer' | 'frontline' | 'admin' | 'system';
   changedByName?: string;
   note?: string;
   createdAt: Date;
@@ -23,7 +23,7 @@ const historySchema = new Schema<IComplaintHistory>(
     toStatus: { type: String, required: true },
     action: { type: String, required: true },
     changedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
-    changedByRole: { type: String, enum: ['citizen', 'officer', 'admin', 'system'], default: 'system' },
+    changedByRole: { type: String, enum: ['citizen', 'officer', 'frontline', 'admin', 'system'], default: 'system' },
     changedByName: { type: String },
     note: { type: String, maxlength: 2000 },
     createdAt: { type: Date, default: Date.now },

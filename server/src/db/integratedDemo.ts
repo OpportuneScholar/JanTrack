@@ -18,7 +18,52 @@ interface DemoRuntime {
 const REQUIRED_DEMO_ACCOUNTS = [
   { email: 'citizen@jantrack.demo', password: 'Citizen@1234', role: 'citizen' },
   { email: 'roads.officer@jantrack.demo', password: 'Officer@1234', role: 'officer' },
+  { email: 'frontline@jantrack.demo', password: 'Frontline@1234', role: 'frontline' },
   { email: 'admin@jantrack.demo', password: 'Admin@1234', role: 'admin' },
+];
+
+/** Public judge demo cards. Passwords are returned only after live verification. */
+export const JUDGE_DEMO_ACCOUNTS = [
+  {
+    key: 'citizen',
+    label: 'Citizen Demo',
+    role: 'citizen',
+    name: 'Ravi Kumar',
+    email: 'citizen@jantrack.demo',
+    password: 'Citizen@1234',
+    description: 'Report a public problem, track its progress and verify the repair in your locality.',
+    capabilities: ['Submit a complaint with photo and location', 'Track status and timeline', 'Verify or reject a repair', 'Request escalation'],
+  },
+  {
+    key: 'officer',
+    label: 'Officer Demo',
+    role: 'officer',
+    name: 'Arjun Mehta',
+    email: 'roads.officer@jantrack.demo',
+    password: 'Officer@1234',
+    description: 'Review complaints routed to your department, assign field staff and mark work as handled.',
+    capabilities: ['Accept department complaints', 'Assign frontline staff', 'Review field evidence', 'Mark work as handled and submit for verification'],
+  },
+  {
+    key: 'frontline',
+    label: 'Frontline Staff Demo',
+    role: 'frontline',
+    name: 'Sunil Yadav',
+    email: 'frontline@jantrack.demo',
+    password: 'Frontline@1234',
+    description: 'Work on complaints assigned to you, post field progress and upload before/after repair evidence.',
+    capabilities: ['View assigned complaints and location', 'Post field progress and notes', 'Upload before/after repair photos', 'Send completion update to the officer'],
+  },
+  {
+    key: 'admin',
+    label: 'Admin Demo',
+    role: 'admin',
+    name: 'Maya Rao',
+    email: 'admin@jantrack.demo',
+    password: 'Admin@1234',
+    description: 'Oversee complaints, departments, users, verification reviews and platform settings.',
+    capabilities: ['Monitor all complaints and analytics', 'Manage users, departments and localities', 'Review closure flags and escalations', 'Configure SLA and verification settings'],
+  },
 ];
 
 let runtime: DemoRuntime | null = null;
@@ -61,6 +106,20 @@ async function verifyDemoAccounts(): Promise<boolean> {
     if (!ok) return false;
   }
   return true;
+}
+
+/**
+ * True only when all four demo accounts exist and authenticate in the isolated
+ * demo environment. Never returns credentials for an unavailable demo.
+ */
+export async function judgeDemoAvailable(): Promise<boolean> {
+  const runtime = getIntegratedDemoRuntime();
+  if (runtime) {
+    return runWithDemoScope(runtime.scope, () => verifyDemoAccounts());
+  }
+  // Local development and tests use the seeded database (demo accounts are allowed there).
+  if (!env.isProd) return verifyDemoAccounts();
+  return false;
 }
 
 async function startIntegratedDemo(): Promise<boolean> {

@@ -49,6 +49,8 @@ export interface IComplaint {
   category: Types.ObjectId;
   department: Types.ObjectId;
   assignedOfficer?: Types.ObjectId | null;
+  /** Frontline staff member assigned to do the field work. */
+  assignedStaff?: Types.ObjectId | null;
   priority: Priority;
   severity: Severity;
   status: ComplaintStatus;
@@ -74,6 +76,10 @@ export interface IComplaint {
   negativeCycles: number;
   verificationUnderReview: boolean;
   cycleLimitOverride: boolean;
+  /** Latest completion update sent by frontline staff to the responsible officer. */
+  frontlineCompletionNote?: string;
+  frontlineCompletionAt?: Date | null;
+  frontlineCompletionBy?: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -139,6 +145,7 @@ const complaintSchema = new Schema<IComplaint>(
     category: { type: Schema.Types.ObjectId, ref: 'Category', required: true },
     department: { type: Schema.Types.ObjectId, ref: 'Department', required: true },
     assignedOfficer: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    assignedStaff: { type: Schema.Types.ObjectId, ref: 'User', default: null, index: true },
     priority: { type: String, enum: ['high', 'medium', 'low'], default: 'medium', index: true },
     severity: { type: String, enum: ['minor', 'moderate', 'major', 'critical'], default: 'moderate' },
     status: {
@@ -179,6 +186,9 @@ const complaintSchema = new Schema<IComplaint>(
     negativeCycles: { type: Number, default: 0 },
     verificationUnderReview: { type: Boolean, default: false },
     cycleLimitOverride: { type: Boolean, default: false },
+    frontlineCompletionNote: { type: String, maxlength: 2000 },
+    frontlineCompletionAt: { type: Date, default: null },
+    frontlineCompletionBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   },
   { timestamps: true }
 );

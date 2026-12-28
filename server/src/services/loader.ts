@@ -8,6 +8,7 @@ export const POPULATE_COMPLAINT = [
   { path: 'category', select: 'name slug basePriority' },
   { path: 'department', select: 'name code' },
   { path: 'assignedOfficer', select: 'name designation email' },
+  { path: 'assignedStaff', select: 'name designation email' },
   { path: 'citizen', select: 'name email isDemo' },
 ];
 

@@ -67,6 +67,7 @@ describe('Integrated isolated demo database', () => {
     const accounts = [
       { email: 'citizen@jantrack.demo', password: 'Citizen@1234', role: 'citizen' },
       { email: 'roads.officer@jantrack.demo', password: 'Officer@1234', role: 'officer' },
+      { email: 'frontline@jantrack.demo', password: 'Frontline@1234', role: 'frontline' },
       { email: 'admin@jantrack.demo', password: 'Admin@1234', role: 'admin' },
     ];
     for (const account of accounts) {
@@ -85,6 +86,9 @@ describe('Integrated isolated demo database', () => {
       }
       if (account.role === 'officer') {
         expect((await a.get('/api/officer/dashboard')).status).toBe(200);
+      }
+      if (account.role === 'frontline') {
+        expect((await a.get('/api/frontline/dashboard')).status).toBe(200);
       }
       if (account.role === 'citizen') {
         expect((await a.get('/api/notifications/unread-count')).status).toBe(200);

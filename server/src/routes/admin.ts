@@ -413,7 +413,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const { page, limit, skip } = parsePagination(req.query as Record<string, any>, 15, 100);
     const filter: Record<string, any> = {};
-    if (req.query.role && ['citizen', 'officer', 'admin'].includes(String(req.query.role))) filter.role = req.query.role;
+    if (req.query.role && ['citizen', 'officer', 'frontline', 'admin'].includes(String(req.query.role))) filter.role = req.query.role;
     if (req.query.q && typeof req.query.q === 'string' && req.query.q.trim()) {
       const rx = new RegExp(escapeRegex(req.query.q.trim()), 'i');
       filter.$or = [{ name: rx }, { email: rx }];
@@ -430,7 +430,7 @@ const createUserSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters.').max(80),
   email: z.string().trim().toLowerCase().email('Enter a valid email address.').max(120),
   password: z.string().min(8, 'Password must be at least 8 characters.').max(100),
-  role: z.enum(['citizen', 'officer', 'admin']),
+  role: z.enum(['citizen', 'officer', 'frontline', 'admin']),
   departmentId: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid department.').optional().nullable(),
   designation: z.string().trim().max(100).optional().default(''),
   phone: z.string().trim().max(20).optional().default(''),
@@ -442,8 +442,8 @@ router.post(
     const admin = req.user!;
     const input = parseWith(createUserSchema, req.body);
     let departmentId: Types.ObjectId | null = null;
-    if (input.role === 'officer') {
-      if (!input.departmentId) throw new ApiError(400, 'Officers must be assigned to a department.', 'VALIDATION_ERROR', { departmentId: 'Select a department for this officer.' });
+    if (input.role === 'officer' || input.role === 'frontline') {
+      if (!input.departmentId) throw new ApiError(400, 'Officers and frontline staff must be assigned to a department.', 'VALIDATION_ERROR', { departmentId: 'Select a department.' });
       const dept = await Department.findById(input.departmentId).lean();
       if (!dept || !dept.isActive) throw new ApiError(400, 'Select a valid active department.', 'INVALID_DEPARTMENT');
       departmentId = new Types.ObjectId(input.departmentId);
@@ -471,7 +471,7 @@ router.post(
 const updateUserSchema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
   phone: z.string().trim().max(20).optional(),
-  role: z.enum(['citizen', 'officer', 'admin']).optional(),
+  role: z.enum(['citizen', 'officer', 'frontline', 'admin']).optional(),
   departmentId: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid department.').nullable().optional(),
   designation: z.string().trim().max(100).optional(),
   isActive: z.boolean().optional(),
@@ -492,8 +492,8 @@ router.patch(
     const nextRole = input.role ?? user.role;
     const currentDeptId = (user.department as any)?._id ? String((user.department as any)._id) : null;
     let nextDeptId: string | null = input.departmentId !== undefined ? input.departmentId : currentDeptId;
-    if (nextRole === 'officer') {
-      if (!nextDeptId) throw new ApiError(400, 'Officers must be assigned to a department.', 'VALIDATION_ERROR', { departmentId: 'Select a department for this officer.' });
+    if (nextRole === 'officer' || nextRole === 'frontline') {
+      if (!nextDeptId) throw new ApiError(400, 'Officers and frontline staff must be assigned to a department.', 'VALIDATION_ERROR', { departmentId: 'Select a department.' });
       const dept = await Department.findById(nextDeptId).lean();
       if (!dept || !dept.isActive) throw new ApiError(400, 'Select a valid active department.', 'INVALID_DEPARTMENT');
     } else {

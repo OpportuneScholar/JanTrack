@@ -1,4 +1,4 @@
-export type Role = 'citizen' | 'officer' | 'admin';
+export type Role = 'citizen' | 'officer' | 'frontline' | 'admin';
 
 export interface DepartmentRef {
   id: string;
@@ -95,6 +95,9 @@ export interface Complaint {
   category: { id: string; name: string; slug?: string } | null;
   department: { id: string; name: string; code: string } | null;
   officer?: { name: string; designation?: string } | null;
+  staff?: { id: string; name: string; designation?: string } | null;
+  frontlineCompletionNote?: string;
+  frontlineCompletionAt?: string | null;
   priority: 'high' | 'medium' | 'low';
   severity: 'minor' | 'moderate' | 'major' | 'critical';
   status: string;
@@ -169,6 +172,10 @@ export interface Complaint {
     canResume: boolean;
     canAddEvidence: boolean;
     canAdminEdit: boolean;
+    isAssignedStaff?: boolean;
+    canFrontlineProgress?: boolean;
+    canFrontlineEvidence?: boolean;
+    canFrontlineComplete?: boolean;
   };
 }
 

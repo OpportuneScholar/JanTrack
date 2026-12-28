@@ -38,7 +38,7 @@ interface UserForm {
   email: string;
   password: string;
   phone: string;
-  role: 'citizen' | 'officer' | 'admin';
+  role: 'citizen' | 'officer' | 'frontline' | 'admin';
   departmentId: string;
   designation: string;
   isActive: boolean;
@@ -123,7 +123,7 @@ export default function AdminUsers() {
         email: form.email.trim(),
         password: form.password,
         role: form.role,
-        departmentId: form.role === 'officer' ? form.departmentId || undefined : undefined,
+        departmentId: form.role === 'officer' || form.role === 'frontline' ? form.departmentId || undefined : undefined,
         designation: form.designation.trim(),
         phone: form.phone.trim(),
       });
@@ -149,7 +149,7 @@ export default function AdminUsers() {
         name: form.name.trim(),
         phone: form.phone.trim(),
         role: form.role,
-        departmentId: form.role === 'officer' ? form.departmentId || null : null,
+        departmentId: form.role === 'officer' || form.role === 'frontline' ? form.departmentId || null : null,
         designation: form.designation.trim(),
         isActive: form.isActive,
       });
@@ -202,6 +202,7 @@ export default function AdminUsers() {
           <Select id="u-role" value={form.role} onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as UserForm['role'] }))}>
             <option value="citizen">Citizen</option>
             <option value="officer">Department Officer</option>
+            <option value="frontline">Frontline Staff</option>
             <option value="admin">Administrator</option>
           </Select>
         </Field>
@@ -209,7 +210,7 @@ export default function AdminUsers() {
           <Input id="u-phone" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
         </Field>
       </div>
-      {form.role === 'officer' && (
+      {(form.role === 'officer' || form.role === 'frontline') && (
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Department" htmlFor="u-dept" error={fieldErrors.departmentId} required>
             <Select id="u-dept" value={form.departmentId} onChange={(e) => setForm((f) => ({ ...f, departmentId: e.target.value }))}>

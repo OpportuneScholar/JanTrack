@@ -224,6 +224,36 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* Judge demo promotion */}
+      <section className="border-b border-slate-200 bg-white">
+        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-navy-900 via-navy-800 to-brand-900 px-6 py-10 shadow-lift sm:px-10">
+            <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand-500/20 blur-2xl" aria-hidden="true" />
+            <div className="pointer-events-none absolute -bottom-20 -left-10 h-56 w-56 rounded-full bg-emerald-400/10 blur-2xl" aria-hidden="true" />
+            <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+              <div className="max-w-2xl">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-emerald-200 ring-1 ring-white/20">
+                  <ShieldCheck className="h-3.5 w-3.5" /> Demo for Judges
+                </span>
+                <h2 className="mt-3 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                  Experience JanTrack in Action
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-slate-200 sm:text-base">
+                  Explore how citizens report problems, officers take action and the public verifies resolution.
+                </p>
+              </div>
+              <div className="shrink-0">
+                <Link to="/judge-demo" className="inline-block">
+                  <Button size="lg" className="bg-white text-navy-900 hover:bg-brand-50">
+                    Explore Judge Demo <ArrowRight className="h-4 w-4" />
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Problem statement */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr]">

@@ -43,6 +43,7 @@ export const DEMO_CREDENTIALS = [
   { role: 'Officer - Water Supply', name: 'Deepa Joshi', email: 'water.officer@jantrack.demo', password: 'Officer@1234' },
   { role: 'Officer - Sewerage', name: 'Rahul Verma', email: 'sewerage.officer@jantrack.demo', password: 'Officer@1234' },
   { role: 'Officer - Municipal Engineering', name: 'Kavita Desai', email: 'engineering.officer@jantrack.demo', password: 'Officer@1234' },
+  { role: 'Frontline Staff - Road Maintenance', name: 'Sunil Yadav', email: 'frontline@jantrack.demo', password: 'Frontline@1234' },
 ];
 
 const DEPARTMENTS = [
@@ -107,6 +108,7 @@ interface DemoSpec {
   escalation?: { reason: string; at: Date; previousStatus: ComplaintStatus };
   flag?: { reasons: string[]; score: number; riskLevel: 'low' | 'medium' | 'high'; status: 'pending' | 'under_review' };
   officerKey?: string | null;
+  staffKey?: string | null;
   reopenCount?: number;
   rejectionCount?: number;
   verificationRound?: number;
@@ -115,7 +117,7 @@ interface DemoSpec {
 interface Actor {
   id?: string | null;
   name?: string | null;
-  role: 'citizen' | 'officer' | 'admin' | 'system';
+  role: 'citizen' | 'officer' | 'frontline' | 'admin' | 'system';
 }
 
 function idStr(v: any): string {
@@ -241,6 +243,18 @@ export async function seedDatabase(opts: { force?: boolean } = {}): Promise<{ se
       isDemo: true,
     });
   }
+
+  // Frontline staff demo account.
+  users.frontOff = await User.create({
+    name: 'Sunil Yadav',
+    email: 'frontline@jantrack.demo',
+    passwordHash: await bcrypt.hash('Frontline@1234', 10),
+    role: 'frontline',
+    department: deptDocs.ROADS._id,
+    designation: 'Field Supervisor (Roads)',
+    isActive: true,
+    isDemo: true,
+  });
 
   // Every citizen has a registered area. Verification and area views use this area.
   const citizenDefs = [
@@ -701,6 +715,20 @@ export async function seedDatabase(opts: { force?: boolean } = {}): Promise<{ se
       resolutionNote: 'The drain was partly cleaned.',
       rejectedBy: { citizenKey: 'lucknow', comment: 'The drain is still blocked and sewage is still flowing on the road near the bus stand.', at: ago(6 * DAY) },
     },
+    // F1. Assigned to frontline staff - Indiranagar road repair (active field work)
+    {
+      title: 'Broken road edge and loose gravel near Indiranagar 100 Feet Road',
+      description: 'The road edge near the 100 Feet Road bus shelter has broken away and loose gravel is spread on the road. Two-wheelers skid when they pass over it, especially at night.',
+      citizenKey: 'neha',
+      categorySlug: 'road-damage-potholes',
+      priority: 'medium',
+      severity: 'moderate',
+      status: 'assigned',
+      locationKey: 'indiranagar',
+      createdAt: ago(30 * HOUR),
+      acceptedAt: ago(28 * HOUR),
+      staffKey: 'frontOff',
+    },
   ];
 
   const system: Actor = { role: 'system', name: 'JanTrack system' };
@@ -742,6 +770,7 @@ export async function seedDatabase(opts: { force?: boolean } = {}): Promise<{ se
       category: cat._id,
       department: dept._id,
       assignedOfficer: officer ? officer._id : null,
+      assignedStaff: spec.staffKey ? users[spec.staffKey]._id : null,
       priority: spec.priority,
       severity: spec.severity,
       status: spec.status,

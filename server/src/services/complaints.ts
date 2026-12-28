@@ -50,7 +50,7 @@ export async function nextComplaintId(): Promise<string> {
 export interface ActorInfo {
   id?: string | null;
   name?: string | null;
-  role: 'citizen' | 'officer' | 'admin' | 'system';
+  role: 'citizen' | 'officer' | 'frontline' | 'admin' | 'system';
 }
 
 export async function addHistory(input: {
@@ -140,6 +140,10 @@ export interface ComplaintPermissions {
   canResume: boolean;
   canAddEvidence: boolean;
   canAdminEdit: boolean;
+  isAssignedStaff: boolean;
+  canFrontlineProgress: boolean;
+  canFrontlineEvidence: boolean;
+  canFrontlineComplete: boolean;
 }
 
 export async function getComplaintPermissions(
@@ -162,6 +166,10 @@ export async function getComplaintPermissions(
     canResume: false,
     canAddEvidence: false,
     canAdminEdit: false,
+    isAssignedStaff: false,
+    canFrontlineProgress: false,
+    canFrontlineEvidence: false,
+    canFrontlineComplete: false,
   };
   if (!user) return empty;
 
@@ -171,6 +179,9 @@ export async function getComplaintPermissions(
   const assignedId = idOf(complaint.assignedOfficer);
   const isAssignedOfficer = user.role === 'officer' && !!assignedId && assignedId === user.id;
   const canOfficerAct = sameDepartment && (isAssignedOfficer || !assignedId);
+  const staffId = idOf(complaint.assignedStaff);
+  const isAssignedStaff = user.role === 'frontline' && !!staffId && staffId === user.id;
+  const frontlineActive = isAssignedStaff && ['assigned', 'in_progress', 'reopened'].includes(status);
 
   let hasVerifiedThisRound = false;
   if (user.role === 'citizen' && status === 'awaiting_verification') {
@@ -219,6 +230,10 @@ export async function getComplaintPermissions(
     canAddEvidence:
       canOfficerAct && ['assigned', 'in_progress', 'marked_resolved', 'reopened'].includes(status),
     canAdminEdit: user.role === 'admin',
+    isAssignedStaff,
+    canFrontlineProgress: frontlineActive,
+    canFrontlineEvidence: frontlineActive,
+    canFrontlineComplete: frontlineActive,
   };
 }
 
@@ -226,6 +241,8 @@ export function canViewComplaint(user: AuthUser | undefined, complaint: any): bo
   if (!user) return false;
   if (user.role === 'admin') return true;
   if (user.role === 'officer') return !!user.department && user.department === idOf(complaint.department);
+  // Frontline staff can view only complaints assigned to them.
+  if (user.role === 'frontline') return idOf(complaint.assignedStaff) === user.id;
   // Citizens can see their own complaints and complaints in their registered locality.
   if (idOf(complaint.citizen) === user.id) return true;
   const userLocality = idOf((user as any).localityId);
@@ -267,6 +284,16 @@ export function serializePublicComplaint(
       officer && officer.name
         ? { name: ctx.includeActorNames ? officer.name : maskedName(officer.name), designation: officer.designation || '' }
         : null,
+    staff:
+      c.assignedStaff && c.assignedStaff.name
+        ? {
+            id: String(c.assignedStaff._id || c.assignedStaff),
+            name: c.assignedStaff.name,
+            designation: c.assignedStaff.designation || '',
+          }
+        : null,
+    frontlineCompletionNote: c.frontlineCompletionNote || '',
+    frontlineCompletionAt: c.frontlineCompletionAt || null,
     priority: c.priority,
     severity: c.severity,
     status: c.status,
@@ -349,6 +376,7 @@ export function serializeComplaintDetail(
   const canSeeCitizen =
     isPrivileged ||
     ctx.viewer.role === 'officer' ||
+    ctx.viewer.role === 'frontline' ||
     (citizen !== null && String(citizen._id) === ctx.viewer.id);
   const base = serializePublicComplaint(c, {
     votes: ctx.votes,

@@ -104,6 +104,21 @@ export default function ComplaintDetail() {
   const [submitBusy, setSubmitBusy] = useState(false);
   const [resumeNote, setResumeNote] = useState('');
   const [resumeBusy, setResumeBusy] = useState(false);
+  const [staffList, setStaffList] = useState<Array<{ id: string; name: string; designation?: string }>>([]);
+  const [selectedStaff, setSelectedStaff] = useState('');
+  const [assignStaffBusy, setAssignStaffBusy] = useState(false);
+
+  // Frontline staff forms
+  const [fieldNote, setFieldNote] = useState('');
+  const [fieldFiles, setFieldFiles] = useState<File[]>([]);
+  const [fieldBusy, setFieldBusy] = useState(false);
+  const [fieldEvidenceKind, setFieldEvidenceKind] = useState<'before' | 'progress' | 'after'>('after');
+  const [fieldEvidenceNote, setFieldEvidenceNote] = useState('');
+  const [fieldEvidenceFiles, setFieldEvidenceFiles] = useState<File[]>([]);
+  const [fieldEvidenceBusy, setFieldEvidenceBusy] = useState(false);
+  const [completionNote, setCompletionNote] = useState('');
+  const [completionFiles, setCompletionFiles] = useState<File[]>([]);
+  const [completionBusy, setCompletionBusy] = useState(false);
 
   // Admin controls
   const [officers, setOfficers] = useState<User[]>([]);
@@ -139,11 +154,16 @@ export default function ComplaintDetail() {
         .then((d) => setOfficers(d.items || []))
         .catch(() => undefined);
     }
+    if (user?.role === 'officer') {
+      get<{ staff: Array<{ id: string; name: string; designation?: string }> }>('/officer/staff')
+        .then((d) => setStaffList(d.staff || []))
+        .catch(() => setStaffList([]));
+    }
   }, [user?.role]);
 
   if (loading) return <PageLoader label="Loading complaint…" />;
   if (error || !complaint) {
-    const back = user?.role === 'admin' ? '/app/admin/complaints' : user?.role === 'officer' ? '/app/officer/complaints' : '/app/citizen/complaints';
+    const back = user?.role === 'admin' ? '/app/admin/complaints' : user?.role === 'officer' ? '/app/officer/complaints' : user?.role === 'frontline' ? '/app/frontline/complaints' : '/app/citizen/complaints';
     return (
       <div className="mx-auto max-w-2xl">
         <ErrorState message={error || 'Complaint not found.'} onRetry={load} />
@@ -160,10 +180,11 @@ export default function ComplaintDetail() {
   const isOfficer = user?.role === 'officer';
   const isCitizen = user?.role === 'citizen';
   const isAdmin = user?.role === 'admin';
+  const isFrontline = user?.role === 'frontline';
   const deadline = deadlineInfo(complaint.slaDueAt, complaint.status);
   const hasLocation = Number.isFinite(complaint.location?.lat) && Number.isFinite(complaint.location?.lng);
   const hasAfterPhoto = complaint.images.some((i) => i.kind === 'after');
-  const backPath = isAdmin ? '/app/admin/complaints' : isOfficer ? '/app/officer/complaints' : '/app/citizen/complaints';
+  const backPath = isAdmin ? '/app/admin/complaints' : isOfficer ? '/app/officer/complaints' : isFrontline ? '/app/frontline/complaints' : '/app/citizen/complaints';
 
   const update = (updated: Complaint, message?: string) => {
     setComplaint(updated);
@@ -311,6 +332,83 @@ export default function ComplaintDetail() {
     setResumeBusy(false);
   };
 
+  // ---------------- Frontline staff actions ----------------
+
+  const postFieldProgress = async () => {
+    if (!fieldNote.trim() && fieldFiles.length === 0) {
+      toast.error('Add a field note or at least one photo for the update.');
+      return;
+    }
+    const fd = new FormData();
+    fd.append('note', fieldNote.trim());
+    fieldFiles.forEach((f) => fd.append('images', f));
+    setFieldBusy(true);
+    await run(
+      () => api(`/frontline/complaints/${complaint.id}/progress`, { method: 'POST', formData: fd }),
+      (data) => {
+        update(data.complaint, data.message);
+        setFieldNote('');
+        setFieldFiles([]);
+      }
+    );
+    setFieldBusy(false);
+  };
+
+  const uploadFieldEvidence = async () => {
+    if (fieldEvidenceFiles.length === 0) {
+      toast.error('Select at least one image to upload.');
+      return;
+    }
+    const fd = new FormData();
+    fd.append('kind', fieldEvidenceKind);
+    fd.append('note', fieldEvidenceNote.trim());
+    fieldEvidenceFiles.forEach((f) => fd.append('images', f));
+    setFieldEvidenceBusy(true);
+    await run(
+      () => api(`/frontline/complaints/${complaint.id}/evidence`, { method: 'POST', formData: fd }),
+      (data) => {
+        update(data.complaint, data.message);
+        setFieldEvidenceFiles([]);
+        setFieldEvidenceNote('');
+      }
+    );
+    setFieldEvidenceBusy(false);
+  };
+
+  const submitFieldCompletion = async () => {
+    if (completionNote.trim().length < 5) {
+      toast.error('Add a short completion note for the officer.');
+      return;
+    }
+    const fd = new FormData();
+    fd.append('note', completionNote.trim());
+    completionFiles.forEach((f) => fd.append('images', f));
+    setCompletionBusy(true);
+    await run(
+      () => api(`/frontline/complaints/${complaint.id}/submit-completion`, { method: 'POST', formData: fd }),
+      (data) => {
+        update(data.complaint, data.message);
+        setCompletionNote('');
+        setCompletionFiles([]);
+      }
+    );
+    setCompletionBusy(false);
+  };
+
+  // ---------------- Officer staff assignment ----------------
+
+  const assignStaff = async (staffId: string | null) => {
+    setAssignStaffBusy(true);
+    await run(
+      () => api(`/officer/complaints/${complaint.id}/assign-staff`, { method: 'POST', body: { staffId } }),
+      (data) => {
+        update(data.complaint, data.message);
+        setSelectedStaff('');
+      }
+    );
+    setAssignStaffBusy(false);
+  };
+
   // ---------------- Admin actions ----------------
 
   const applyAdminChanges = async () => {
@@ -384,6 +482,13 @@ export default function ComplaintDetail() {
           </p>
         </div>
       </div>
+
+      {complaint.frontlineCompletionAt && complaint.status === 'in_progress' && (
+        <Alert tone="info" className="mt-4" title="Frontline completion update ready for officer review">
+          {complaint.staff?.name ? `${complaint.staff.name} (frontline staff) sent a completion update on ` : 'A completion update was sent on '}
+          {formatDateTime(complaint.frontlineCompletionAt)}.{complaint.frontlineCompletionNote ? ` Note: ${complaint.frontlineCompletionNote}` : ''} The responsible officer must review it and mark the complaint as handled. Frontline staff cannot close the complaint.
+        </Alert>
+      )}
 
       {complaint.isDemo && (
         <Alert tone="warning" className="mt-4" title="Demonstration record">
@@ -528,11 +633,132 @@ export default function ComplaintDetail() {
             </>
           )}
 
+          {/* Frontline staff actions */}
+          {isFrontline && perm?.isAssignedStaff && (
+            <Card className="border-brand-200">
+              <CardHeader title="Field work updates" description="Update progress, add evidence and send a completion update to the responsible officer" icon={Wrench} />
+              <div className="divide-y divide-slate-100">
+                {perm.canFrontlineProgress && (
+                  <div className="space-y-3 p-5">
+                    <h3 className="text-sm font-semibold text-navy-900">Post field progress</h3>
+                    <Field label="Field note" htmlFor="fl-progress-note">
+                      <Textarea
+                        id="fl-progress-note"
+                        rows={3}
+                        placeholder="For example: Site inspected, barricade placed and repair material requested."
+                        value={fieldNote}
+                        onChange={(e) => setFieldNote(e.target.value)}
+                      />
+                    </Field>
+                    {photoInput('Progress photos (optional)', setFieldFiles, fieldFiles, 'fl-progress-files')}
+                    <Button onClick={postFieldProgress} loading={fieldBusy}>
+                      Post field progress
+                    </Button>
+                  </div>
+                )}
+
+                {perm.canFrontlineEvidence && (
+                  <div className="space-y-3 p-5">
+                    <h3 className="text-sm font-semibold text-navy-900">Upload before / after evidence</h3>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="Evidence type" htmlFor="fl-evidence-kind">
+                        <Select id="fl-evidence-kind" value={fieldEvidenceKind} onChange={(e) => setFieldEvidenceKind(e.target.value as typeof fieldEvidenceKind)}>
+                          <option value="before">Before repair</option>
+                          <option value="progress">Work in progress</option>
+                          <option value="after">After repair</option>
+                        </Select>
+                      </Field>
+                      <Field label="Photo note (optional)" htmlFor="fl-evidence-note">
+                        <Input id="fl-evidence-note" value={fieldEvidenceNote} onChange={(e) => setFieldEvidenceNote(e.target.value)} placeholder="Short caption" />
+                      </Field>
+                    </div>
+                    {photoInput('Choose photos', setFieldEvidenceFiles, fieldEvidenceFiles, 'fl-evidence-files')}
+                    <Button variant="secondary" onClick={uploadFieldEvidence} loading={fieldEvidenceBusy}>
+                      <Upload className="h-4 w-4" /> Upload evidence
+                    </Button>
+                  </div>
+                )}
+
+                {perm.canFrontlineComplete && (
+                  <div className="space-y-3 p-5">
+                    <h3 className="text-sm font-semibold text-navy-900">Send completion update to officer</h3>
+                    <p className="text-sm text-slate-600">
+                      Describe the work done and attach after-repair photos. The responsible officer reviews your update
+                      and marks the complaint as handled. You cannot close the complaint yourself.
+                    </p>
+                    <Field label="Completion note" htmlFor="fl-completion-note" required>
+                      <Textarea
+                        id="fl-completion-note"
+                        rows={3}
+                        placeholder="For example: Broken edge removed, gravel cleared and fresh asphalt laid and compacted."
+                        value={completionNote}
+                        onChange={(e) => setCompletionNote(e.target.value)}
+                      />
+                    </Field>
+                    {photoInput('After-repair photos', setCompletionFiles, completionFiles, 'fl-completion-files')}
+                    <Button onClick={submitFieldCompletion} loading={completionBusy}>
+                      <Send className="h-4 w-4" /> Send completion update
+                    </Button>
+                  </div>
+                )}
+
+                <div className="p-5 text-xs leading-relaxed text-slate-500">
+                  Frontline staff cannot assign complaints, approve final closure, submit for citizen verification or
+                  change citizen verification responses.
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {isFrontline && perm && !perm.isAssignedStaff && (
+            <Alert tone="warning" title="Not assigned to you">
+              Only the frontline staff member assigned by the officer can view and update this complaint.
+            </Alert>
+          )}
+
           {/* Officer actions */}
           {isOfficer && perm?.sameDepartment && (
             <Card className="border-brand-200">
               <CardHeader title="Update this complaint" description="Officer actions for your department" icon={Wrench} />
               <div className="divide-y divide-slate-100">
+                {(perm.isAssignedOfficer || !complaint.officer) && ['assigned', 'in_progress', 'reopened'].includes(complaint.status) && (
+                  <div className="space-y-3 p-5">
+                    <h3 className="text-sm font-semibold text-navy-900">Assign frontline staff</h3>
+                    <p className="text-sm text-slate-600">
+                      Choose a frontline staff member from your department to do the field work. The staff member will
+                      post progress and evidence, then send a completion update for your review.
+                    </p>
+                    {complaint.staff?.name && (
+                      <p className="text-sm text-slate-700">
+                        Currently assigned to <strong>{complaint.staff.name}</strong>
+                        {complaint.staff.designation ? ` (${complaint.staff.designation})` : ''}.
+                      </p>
+                    )}
+                    {staffList.length === 0 ? (
+                      <p className="text-xs text-slate-500">No active frontline staff are registered in your department yet.</p>
+                    ) : (
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <Select aria-label="Select frontline staff" value={selectedStaff} onChange={(e) => setSelectedStaff(e.target.value)}>
+                          <option value="">Select frontline staff…</option>
+                          {staffList.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name} {s.designation ? `— ${s.designation}` : ''}
+                            </option>
+                          ))}
+                        </Select>
+                        <Button onClick={() => assignStaff(selectedStaff)} loading={assignStaffBusy} disabled={!selectedStaff}>
+                          Assign staff
+                        </Button>
+                        {complaint.staff && (
+                          <Button variant="secondary" onClick={() => assignStaff(null)} loading={assignStaffBusy}>
+                            Remove
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {!perm.isAssignedOfficer && !perm.canAccept && complaint.officer && (
                   <div className="p-5">
                     <Alert tone="info">
@@ -789,6 +1015,9 @@ export default function ComplaintDetail() {
                   ) : (
                     'Awaiting assignment'
                   )}
+                </InfoRow>
+                <InfoRow label="Frontline staff">
+                  {complaint.staff?.name ? `${complaint.staff.name}${complaint.staff.designation ? ` · ${complaint.staff.designation}` : ''}` : 'Not assigned'}
                 </InfoRow>
                 {complaint.complainant && (
                   <InfoRow label="Complainant">

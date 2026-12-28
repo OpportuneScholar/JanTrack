@@ -72,6 +72,8 @@ export const env = {
   demoIsolatedDb,
   demoDatabaseName,
   disableIsolatedDemo,
+  // Optional separate demo deployment URL (cross-domain judge demo). Empty means same origin.
+  demoAppUrl: (process.env.DEMO_APP_URL || '').trim(),
   bootstrapAdminEmail: process.env.BOOTSTRAP_ADMIN_EMAIL || '',
   bootstrapAdminPassword: process.env.BOOTSTRAP_ADMIN_PASSWORD || '',
   bootstrapAdminName: process.env.BOOTSTRAP_ADMIN_NAME || 'JanTrack Administrator',

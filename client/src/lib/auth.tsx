@@ -78,5 +78,6 @@ export function useAuth(): AuthContextValue {
 export function homeForRole(role?: string): string {
   if (role === 'admin') return '/app/admin';
   if (role === 'officer') return '/app/officer';
+  if (role === 'frontline') return '/app/frontline';
   return '/app/citizen';
 }

@@ -4,6 +4,7 @@ export const PUBLIC_ACTOR_LABEL: Record<string, string> = {
   system: 'JanTrack system',
   admin: 'Administrator',
   officer: 'Department officer',
+  frontline: 'Frontline staff',
   citizen: 'Citizen',
 };
 
@@ -15,7 +16,7 @@ export function viewerRelation(
   complaint: any
 ): ViewerRelation {
   if (viewer.role === 'admin') return 'admin';
-  if (viewer.role === 'officer') return 'officer';
+  if (viewer.role === 'officer' || viewer.role === 'frontline') return 'officer';
   const rawCitizen = complaint?.citizen;
   const ownerId =
     typeof rawCitizen === 'string'
@@ -59,7 +60,7 @@ export function collectComplaintActors(complaint: any, history?: any[]): Complai
   for (const row of history || []) {
     const role = row?.changedByRole;
     const name = row?.changedByName;
-    if (name && role && ['citizen', 'officer', 'admin'].includes(role)) {
+    if (name && role && ['citizen', 'officer', 'frontline', 'admin'].includes(role)) {
       found.set(name, { name, role });
     }
   }

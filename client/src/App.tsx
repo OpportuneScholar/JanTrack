@@ -14,6 +14,7 @@ import Explore from './pages/public/Explore';
 import PublicComplaintDetail from './pages/public/PublicComplaintDetail';
 import Login from './pages/public/Login';
 import Register from './pages/public/Register';
+import JudgeDemo from './pages/public/JudgeDemo';
 
 // Shared authenticated pages
 import ComplaintDetail from './pages/ComplaintDetail';
@@ -33,6 +34,10 @@ import Settings from './pages/citizen/Settings';
 import OfficerDashboard from './pages/officer/OfficerDashboard';
 import OfficerComplaints from './pages/officer/OfficerComplaints';
 import OfficerPerformance from './pages/officer/OfficerPerformance';
+
+// Frontline staff pages
+import FrontlineDashboard from './pages/frontline/FrontlineDashboard';
+import FrontlineComplaints from './pages/frontline/FrontlineComplaints';
 
 // Admin pages
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -103,6 +108,7 @@ export default function App() {
         <Route path="/explore/:complaintId" element={<PublicComplaintDetail />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/judge-demo" element={<JudgeDemo />} />
       </Route>
 
       {/* Authenticated workspace */}
@@ -192,6 +198,24 @@ export default function App() {
           element={
             <RequireRole roles={['officer']}>
               <OfficerPerformance />
+            </RequireRole>
+          }
+        />
+
+        {/* Frontline staff */}
+        <Route
+          path="frontline"
+          element={
+            <RequireRole roles={['frontline']}>
+              <FrontlineDashboard />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="frontline/complaints"
+          element={
+            <RequireRole roles={['frontline']}>
+              <FrontlineComplaints />
             </RequireRole>
           }
         />

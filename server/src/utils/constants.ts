@@ -1,4 +1,4 @@
-export const ROLES = ['citizen', 'officer', 'admin'] as const;
+export const ROLES = ['citizen', 'officer', 'frontline', 'admin'] as const;
 export type Role = (typeof ROLES)[number];
 
 export const PRIORITIES = ['high', 'medium', 'low'] as const;

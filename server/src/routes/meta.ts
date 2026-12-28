@@ -4,7 +4,8 @@ import { Department } from '../models/Department';
 import { asyncHandler } from '../utils/errors';
 import { getSettings } from '../services/settings';
 import { demoAccountsAllowed } from '../middleware/demoGuard';
-import { isIntegratedDemoReady } from '../db/integratedDemo';
+import { JUDGE_DEMO_ACCOUNTS, isIntegratedDemoReady, judgeDemoAvailable } from '../db/integratedDemo';
+import { env } from '../config/env';
 import { listActiveLocalities, serializeLocality } from '../services/localities';
 
 const router = Router();
@@ -73,6 +74,30 @@ router.get(
       verificationWindowHours: settings.verificationWindowHours,
       publicExplorerEnabled: settings.publicExplorerEnabled,
       demoAccountsEnabled: demoAccountsAllowed() || isIntegratedDemoReady(),
+    });
+  })
+);
+
+router.get(
+  '/judge-demo',
+  asyncHandler(async (_req, res) => {
+    const available = await judgeDemoAvailable();
+    res.json({
+      available,
+      // Optional separate demo deployment. Empty means the current origin.
+      demoBaseUrl: env.demoAppUrl || '',
+      accounts: available
+        ? JUDGE_DEMO_ACCOUNTS.map((a) => ({
+            key: a.key,
+            label: a.label,
+            role: a.role,
+            name: a.name,
+            email: a.email,
+            password: a.password,
+            description: a.description,
+            capabilities: a.capabilities,
+          }))
+        : [],
     });
   })
 );

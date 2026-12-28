@@ -17,6 +17,7 @@ import metaRoutes from './routes/meta';
 import publicRoutes from './routes/public';
 import complaintRoutes from './routes/complaints';
 import officerRoutes from './routes/officer';
+import frontlineRoutes from './routes/frontline';
 import adminRoutes from './routes/admin';
 import notificationRoutes from './routes/notifications';
 
@@ -131,6 +132,7 @@ export function createApp() {
   app.use('/api/public', publicRoutes);
   app.use('/api/complaints', complaintRoutes);
   app.use('/api/officer', officerRoutes);
+  app.use('/api/frontline', frontlineRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/notifications', notificationRoutes);
 

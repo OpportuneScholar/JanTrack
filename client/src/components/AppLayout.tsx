@@ -53,6 +53,12 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { to: '/app/notifications', label: 'Notifications', icon: Bell },
     { to: '/app/profile', label: 'Profile', icon: UserRound },
   ],
+  frontline: [
+    { to: '/app/frontline', label: 'Dashboard', icon: LayoutDashboard, end: true },
+    { to: '/app/frontline/complaints', label: 'My Assignments', icon: ClipboardList },
+    { to: '/app/notifications', label: 'Notifications', icon: Bell },
+    { to: '/app/profile', label: 'Profile', icon: UserRound },
+  ],
   admin: [
     { to: '/app/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
     { to: '/app/admin/complaints', label: 'Complaints', icon: ClipboardList },
@@ -68,6 +74,7 @@ const NAV_BY_ROLE: Record<Role, NavItem[]> = {
 const ROLE_LABEL: Record<Role, string> = {
   citizen: 'Citizen',
   officer: 'Department Officer',
+  frontline: 'Frontline Staff',
   admin: 'Administrator',
 };
 

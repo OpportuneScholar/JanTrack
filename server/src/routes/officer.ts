@@ -358,6 +358,66 @@ router.get(
   })
 );
 
+router.get(
+  '/staff',
+  asyncHandler(async (req, res) => {
+    const user = req.user!;
+    const department = requireDepartment(user.department);
+    const staff = await User.find({ role: 'frontline', isActive: true, department })
+      .select('name designation email')
+      .sort({ name: 1 })
+      .lean();
+    res.json({
+      staff: staff.map((s: any) => ({
+        id: String(s._id),
+        name: s.name,
+        designation: s.designation || 'Frontline staff',
+        email: s.email,
+      })),
+    });
+  })
+);
+
+router.post(
+  '/complaints/:id/assign-staff',
+  asyncHandler(async (req, res) => {
+    const user = req.user!;
+    const department = requireDepartment(user.department);
+    const input = parseWith(
+      z.object({ staffId: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid staff member.').nullable() }),
+      req.body
+    );
+    const complaint = await loadOfficerComplaint(req.params.id, user.id, department);
+    assertStatus(complaint, ['assigned', 'in_progress', 'reopened'], 'Frontline staff can only be assigned after the complaint is accepted and before it is marked resolved.');
+    if (input.staffId) {
+      const staff = await User.findOne({ _id: input.staffId, role: 'frontline', isActive: true, department }).lean();
+      if (!staff) throw new ApiError(400, 'Select an active frontline staff member from your department.', 'INVALID_STAFF');
+    }
+    complaint.assignedStaff = input.staffId ? new Types.ObjectId(input.staffId) : null;
+    await complaint.save();
+    await addHistory({
+      complaint: complaint._id,
+      from: complaint.status,
+      to: complaint.status,
+      action: input.staffId ? 'staff_assigned' : 'staff_unassigned',
+      actor: { id: user.id, name: user.name, role: 'officer' },
+      note: input.staffId ? 'Officer assigned the complaint to frontline staff.' : 'Officer removed the frontline staff assignment.',
+    });
+    if (input.staffId) {
+      await notify({
+        userId: input.staffId,
+        type: 'new_assignment',
+        title: `New field assignment: ${complaint.complaintId}`,
+        message: `You were assigned "${complaint.title}". Open it to view the location and post field updates.`,
+        complaint: complaint._id,
+        link: `/app/complaints/${complaint._id}`,
+      });
+    }
+    await logAudit({ req, actor: user, action: 'complaint.staff_assigned', entityType: 'Complaint', entityId: String(complaint._id), details: { complaintId: complaint.complaintId, staffId: input.staffId } });
+    res.json({ message: input.staffId ? 'Frontline staff assigned.' : 'Frontline staff assignment removed.', complaint: await reloadComplaintDetail(String(complaint._id), user) });
+  })
+);
+
 const noteSchema = z.object({
   note: z.string().trim().max(2000).optional().default(''),
 });
@@ -536,6 +596,17 @@ router.post(
       actor: { id: user.id, name: user.name, role: 'officer' },
       note: `${note || 'Work marked as completed.'}${photoText}`,
     });
+    // The officer has reviewed and handled the frontline completion update.
+    if (complaint.frontlineCompletionAt) {
+      await addHistory({
+        complaint: complaint._id,
+        from: 'marked_resolved',
+        to: 'marked_resolved',
+        action: 'frontline_update_reviewed',
+        actor: { id: user.id, name: user.name, role: 'officer' },
+        note: 'Officer reviewed the frontline staff completion update and marked the work as completed.',
+      });
+    }
     await logAudit({ req, actor: user, action: 'complaint.marked_resolved', entityType: 'Complaint', entityId: String(complaint._id), details: { complaintId: complaint.complaintId, photos: images.length, hasNote: Boolean(note) } });
     res.json({ message: 'Work marked as completed. Next step: submit it for citizen verification.', complaint: await reloadComplaintDetail(String(complaint._id), user) });
   })

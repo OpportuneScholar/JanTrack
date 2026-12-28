@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { Menu, Sparkles, X } from 'lucide-react';
 import { useAuth, homeForRole } from '../lib/auth';
 import { Button } from './ui';
 import LiveInfo from './LiveInfo';
@@ -35,7 +35,7 @@ export default function PublicLayout() {
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-1.5 px-2 sm:h-16 sm:gap-4 sm:px-6 md:h-20 lg:h-24 lg:px-8">
           <Logo />
-          <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
+          <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
             {NAV_LINKS.map((l) => (
               <NavLink
                 key={l.to}
@@ -53,8 +53,13 @@ export default function PublicLayout() {
               </NavLink>
             ))}
           </nav>
-          <LiveInfo className="hidden items-center gap-2 md:flex" />
-          <div className="hidden items-center gap-2 md:flex">
+          <LiveInfo className="hidden items-center gap-2 lg:flex" />
+          <div className="hidden items-center gap-2 lg:flex">
+            <Link to="/judge-demo">
+              <Button variant="brandOutline" size="sm">
+                <Sparkles className="h-3.5 w-3.5" /> Demo for Judges
+              </Button>
+            </Link>
             {user ? (
               <Link to={homeForRole(user.role)}>
                 <Button variant="brandOutline" size="md">
@@ -72,7 +77,7 @@ export default function PublicLayout() {
               </>
             )}
           </div>
-          <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1 sm:gap-2 md:hidden">
+          <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1 sm:gap-2 lg:hidden">
             <LiveInfo compact />
             <button
               className="shrink-0 rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 sm:p-2"
@@ -85,7 +90,7 @@ export default function PublicLayout() {
           </div>
         </div>
         {open && (
-          <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
+          <div className="border-t border-slate-200 bg-white px-4 py-3 lg:hidden">
             <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
               {NAV_LINKS.map((l) => (
                 <NavLink
@@ -100,6 +105,13 @@ export default function PublicLayout() {
                   {l.label}
                 </NavLink>
               ))}
+              <Link
+                to="/judge-demo"
+                onClick={() => setOpen(false)}
+                className="mt-1 flex items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
+              >
+                <Sparkles className="h-4 w-4" /> Demo for Judges
+              </Link>
               <div className="mt-2 flex gap-2 border-t border-slate-200 pt-3">
                 {user ? (
                   <Link to={homeForRole(user.role)} className="flex-1" onClick={() => setOpen(false)}>
@@ -157,6 +169,11 @@ export default function PublicLayout() {
               <li>
                 <Link to="/register" className="hover:text-white">
                   Report a Problem
+                </Link>
+              </li>
+              <li>
+                <Link to="/judge-demo" className="hover:text-white">
+                  Demo for Judges
                 </Link>
               </li>
             </ul>

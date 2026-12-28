@@ -50,7 +50,7 @@ const userSchema = new Schema<IUser>(
     name: { type: String, required: true, trim: true, minlength: 2, maxlength: 80 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true, select: false },
-    role: { type: String, enum: ['citizen', 'officer', 'admin'], default: 'citizen', index: true },
+    role: { type: String, enum: ['citizen', 'officer', 'frontline', 'admin'], default: 'citizen', index: true },
     phone: { type: String, trim: true, maxlength: 20 },
     department: { type: Schema.Types.ObjectId, ref: 'Department', default: null },
     designation: { type: String, trim: true, maxlength: 100 },

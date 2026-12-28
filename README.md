@@ -125,25 +125,28 @@ Copy `.env.example` to `server/.env` and edit the values you need. The server al
 
 ## Demo access and isolation
 
-When demo data is configured, three main demo accounts are available. Other demo users are listed in `server/src/db/seed.ts`.
+When demo data is configured, four main demo accounts are available. Other demo users are listed in `server/src/db/seed.ts`.
 
 | Role | Email | Password |
 | --- | --- | --- |
 | Citizen | `citizen@jantrack.demo` | `Citizen@1234` |
 | Officer | `roads.officer@jantrack.demo` | `Officer@1234` |
+| Frontline Staff | `frontline@jantrack.demo` | `Frontline@1234` |
 | Admin | `admin@jantrack.demo` | `Admin@1234` |
 
-On the login page, the **Explore Demo Accounts** panel has three role cards (Citizen Demo, Officer Demo, Admin Demo). Clicking a card fills the email and password fields and marks the role as **Selected**. It does not log in. The judge then clicks **Log in** to enter the matching dashboard. The cards are shown only when the server has connected to the isolated demo database and verified all three accounts.
+The normal login page has no demo cards. Judges use the **Demo for Judges** button in the public navbar or the homepage card, which open `/judge-demo`. The judge portal shows four role cards (Citizen, Officer, Frontline Staff, Admin) with descriptions and capabilities. Selecting a role shows the verified demo email and password, copy buttons and **Autofill & Continue**. That action opens `/login` with the credentials filled in through in-memory router state (never URL query parameters). Credentials are shown only when all four demo accounts authenticate in the isolated demo environment.
+
+For a separate demo deployment, set `DEMO_APP_URL` on the main service and `VITE_JUDGE_PORTAL_URL` on the demo service. The judge portal then opens the demo login page in a new tab and transfers the credentials with `postMessage` after a ready handshake. No password is placed in the URL, and the demo login page accepts the message only from an allowed origin.
 
 **How the isolated demo database works on production**
 
 The production service (`render.yaml`) keeps the production database for real accounts only. It also connects to a second, separate MongoDB database on the same cluster for demo data:
 
 - Database name: `DEMO_DATABASE_NAME`, set to `jantrack-demo` in `render.yaml` (default if unset: `<production-db>-demo`).
-- The server seeds that demo database with fictional demo records only and verifies the three demo accounts before showing the demo cards.
+- The server seeds that demo database with fictional demo records only and verifies the four demo accounts before showing judge portal credentials.
 - Demo logins receive a session token tagged as demo. Every request from a demo session runs in a separate database scope and reads/writes only the demo database. Real sessions and public pages use the production database as before.
 - Demo sessions cannot access production records, and production users cannot use demo accounts. Production database name is checked to make sure the demo database is different and contains `demo` in its name.
-- If the demo database cannot be created or verified, the server logs an error, keeps running normally, and the login page shows "Demo currently unavailable".
+- If the demo database cannot be created or verified, the server logs an error, keeps running normally, and the judge portal shows a clear unavailable message instead of credentials.
 - To disable the integrated demo database, set `DISABLE_ISOLATED_DEMO=true`.
 - `DEMO_MODE`, `ALLOW_DEMO_SEED` and `DEMO_ISOLATED_DB` stay `false` on the production service. They are only for the optional dedicated demo service below.
 
