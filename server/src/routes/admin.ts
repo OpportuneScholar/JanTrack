@@ -490,6 +490,8 @@ router.patch(
     if (isSelf && input.role && input.role !== user.role) throw new ApiError(400, 'You cannot change your own role.');
     if (isSelf && input.isActive === false) throw new ApiError(400, 'You cannot deactivate your own account.');
 
+    const previousRole = user.role;
+    const previousActive = user.isActive;
     const nextRole = input.role ?? user.role;
     const currentDeptId = (user.department as any)?._id ? String((user.department as any)._id) : null;
     let nextDeptId: string | null = input.departmentId !== undefined ? input.departmentId : currentDeptId;
@@ -507,6 +509,11 @@ router.patch(
     if (input.isActive !== undefined) user.isActive = input.isActive;
     user.role = nextRole;
     user.department = nextDeptId ? new Types.ObjectId(nextDeptId) : null;
+    const authChanged =
+      nextRole !== previousRole ||
+      (input.isActive !== undefined && input.isActive !== previousActive) ||
+      nextDeptId !== currentDeptId;
+    if (authChanged) user.tokenVersion = Number(user.tokenVersion || 0) + 1;
     await user.save();
     await logAudit({ req, actor: admin, action: 'user.updated', entityType: 'User', entityId: String(user._id), details: { role: nextRole, departmentId: nextDeptId, isActive: user.isActive } });
     const populated = await User.findById(user._id).populate('department', 'name code').lean();
@@ -523,6 +530,8 @@ router.post(
     const user = await User.findById(req.params.id).select('+passwordHash');
     if (!user) throw new ApiError(404, 'User not found.', 'NOT_FOUND');
     user.passwordHash = await bcrypt.hash(input.newPassword, 10);
+    user.mustChangePassword = true;
+    user.tokenVersion = Number(user.tokenVersion || 0) + 1;
     await user.save();
     await logAudit({ req, actor: admin, action: 'user.password_reset', entityType: 'User', entityId: String(user._id) });
     res.json({ message: `Password reset for ${user.email}.` });
