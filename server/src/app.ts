@@ -92,6 +92,11 @@ export function createApp() {
     })
   );
 
+  const apiLimiter = buildRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    limit: 600,
+    message: 'Too many requests. Please wait a few minutes and try again.',
+  });
   // Reject browser-originated cross-site state changes. SameSite=Lax cookies
   // are useful defense-in-depth, but Origin validation also protects against
   // hostile sibling subdomains that are considered same-site by browsers.
@@ -127,11 +132,6 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(cookieParser());
 
-  const apiLimiter = buildRateLimiter({
-    windowMs: 15 * 60 * 1000,
-    limit: 600,
-    message: 'Too many requests. Please wait a few minutes and try again.',
-  });
   const authLimiter = buildRateLimiter({
     windowMs: 15 * 60 * 1000,
     limit: 20,
