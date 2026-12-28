@@ -21,6 +21,10 @@ export interface IUser {
   phone?: string;
   department?: Types.ObjectId | null;
   designation?: string;
+  /** Google account subject id when the account is linked to Google Sign-In. */
+  googleId?: string | null;
+  /** Profile picture URL supplied by Google, when available. */
+  profilePicture?: string;
   address?: IAddress;
   isActive: boolean;
   isDemo: boolean;
@@ -54,6 +58,8 @@ const userSchema = new Schema<IUser>(
     phone: { type: String, trim: true, maxlength: 20 },
     department: { type: Schema.Types.ObjectId, ref: 'Department', default: null },
     designation: { type: String, trim: true, maxlength: 100 },
+    googleId: { type: String, trim: true },
+    profilePicture: { type: String, trim: true, maxlength: 500 },
     address: { type: addressSchema, default: {} },
     isActive: { type: Boolean, default: true },
     isDemo: { type: Boolean, default: false },
@@ -69,6 +75,7 @@ const userSchema = new Schema<IUser>(
 );
 
 userSchema.index({ role: 1, department: 1, isActive: 1 });
+userSchema.index({ googleId: 1 }, { unique: true, sparse: true });
 userSchema.index({ 'address.localityId': 1, role: 1, isActive: 1 });
 
 import { scopedModel } from '../db/demoScope';
@@ -90,6 +97,7 @@ export function publicUser(u: IUser | UserDoc | Record<string, any>) {
           ? String(dept)
           : null,
     designation: u.designation || '',
+    profilePicture: u.profilePicture || '',
     address: u.address || {},
     isActive: u.isActive,
     isDemo: Boolean(u.isDemo),

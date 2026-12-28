@@ -15,8 +15,8 @@ import PublicComplaintDetail from './pages/public/PublicComplaintDetail';
 import Login from './pages/public/Login';
 import Register from './pages/public/Register';
 import JudgeDemo from './pages/public/JudgeDemo';
-import PrivacyPolicy from './pages/public/PrivacyPolicy';
-import TermsOfService from './pages/public/TermsOfService';
+import Privacy from './pages/public/Privacy';
+import Terms from './pages/public/Terms';
 
 // Shared authenticated pages
 import ComplaintDetail from './pages/ComplaintDetail';
@@ -111,8 +111,8 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/judge-demo" element={<JudgeDemo />} />
-        <Route path="/privacy" element={<PrivacyPolicy />} />
-        <Route path="/terms" element={<TermsOfService />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/terms" element={<Terms />} />
       </Route>
 
       {/* Authenticated workspace */}

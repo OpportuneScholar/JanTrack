@@ -43,6 +43,10 @@ export function createApp() {
     helmet({
       contentSecurityPolicy: false,
       crossOriginResourcePolicy: { policy: 'cross-origin' },
+      // Google Identity Services opens a popup and returns the credential to
+      // this page with postMessage. The default "same-origin" policy removes
+      // window.opener for the popup and blocks that callback after consent.
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
     })
   );
 

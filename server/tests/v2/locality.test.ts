@@ -53,6 +53,7 @@ describe('P1-T2 localities, registration and profile validation', () => {
       email: `bad.loc.${Date.now()}@test.local`,
       password: 'Citizen@1234',
       area: 'Some Made Up Place 999',
+      acceptTerms: true,
     });
     expect(bad.status).toBe(400);
     expect(bad.body.error?.code).toBe('INVALID_LOCALITY');
@@ -70,6 +71,7 @@ describe('P1-T2 localities, registration and profile validation', () => {
       email: `good.loc.${Date.now()}@test.local`,
       password: 'Citizen@1234',
       localityId: indiranagar.id,
+      acceptTerms: true,
     });
     expect(ok.status).toBe(201);
     expect(ok.body.user.address.localityId).toBe(indiranagar.id);

@@ -41,7 +41,7 @@ export async function freshCitizen(name: string, prefix = 'citizen', area = 'Ind
   emailCounter += 1;
   const email = `${prefix}.${emailCounter}.${Date.now()}@test.local`;
   const a = agent();
-  const res = await a.post('/api/auth/register').send({ name, email, password: 'Citizen@1234', area });
+  const res = await a.post('/api/auth/register').send({ name, email, password: 'Citizen@1234', area, acceptTerms: true });
   if (res.status !== 201) {
     throw new Error(`Register failed for ${email}: ${res.status} ${JSON.stringify(res.body)}`);
   }

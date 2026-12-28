@@ -65,7 +65,7 @@ describe('Production demo account protection', () => {
     const email = `real.citizen.${Date.now()}@test.local`;
     const reg = await agent()
       .post('/api/auth/register')
-      .send({ name: 'Real Citizen', email, password: 'Citizen@1234', area: 'Indiranagar' });
+      .send({ name: 'Real Citizen', email, password: 'Citizen@1234', area: 'Indiranagar', acceptTerms: true });
     expect(reg.status).toBe(201);
 
     env.isProd = true;

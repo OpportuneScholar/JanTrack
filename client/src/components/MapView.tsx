@@ -110,9 +110,39 @@ export default function MapView({
   recenter?: boolean;
   className?: string;
 }) {
-  const [tilesUnavailable, setTilesUnavailable] = useState(false);
-  const fallbackPoint = picked ? [picked.lat, picked.lng] as const : center;
-  const externalMapUrl = `https://www.openstreetmap.org/?mlat=${fallbackPoint[0]}&mlon=${fallbackPoint[1]}#map=${zoom}/${fallbackPoint[0]}/${fallbackPoint[1]}`;
+  const [tilesFailed, setTilesFailed] = useState(false);
+  useEffect(() => {
+    setTilesFailed(false);
+  }, [center[0], center[1], zoom]);
+
+  const focus =
+    picked ||
+    (markers.length ? { lat: markers[0].lat, lng: markers[0].lng } : null) ||
+    { lat: center[0], lng: center[1] };
+
+  if (tilesFailed) {
+    return (
+      <div
+        className={className}
+        style={{ height, borderRadius: '0.75rem', overflow: 'hidden' }}
+      >
+        <div className="flex h-full flex-col items-center justify-center gap-3 bg-slate-100 px-4 text-center">
+          <p className="text-sm font-semibold text-navy-900">Map tiles are temporarily unavailable.</p>
+          <p className="text-xs text-slate-600">
+            Location: {focus.lat.toFixed(5)}, {focus.lng.toFixed(5)}
+          </p>
+          <a
+            href={`https://www.openstreetmap.org/?mlat=${focus.lat}&mlon=${focus.lng}#map=16/${focus.lat}/${focus.lng}`}
+            target="_blank"
+            rel="noreferrer"
+            className="text-sm font-medium text-brand-700 hover:text-brand-800"
+          >
+            Open this location in OpenStreetMap
+          </a>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -126,15 +156,14 @@ export default function MapView({
         scrollWheelZoom={true}
         attributionControl={true}
       >
-        {!tilesUnavailable && (
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            eventHandlers={{
-              tileerror: () => setTilesUnavailable(true),
-            }}
-          />
-        )}
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+          url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+          subdomains={['a', 'b', 'c', 'd']}
+          eventHandlers={{
+            tileerror: () => setTilesFailed(true),
+          }}
+        />
         <InvalidateSize />
         {recenter && <Recenter center={center} zoom={zoom} />}
         {onPick && <ClickPicker onPick={onPick} />}

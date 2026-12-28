@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { User, publicUser } from '../models/User';
 import { Notification } from '../models/Notification';
@@ -14,6 +15,10 @@ import { env } from '../config/env';
 
 const router = Router();
 
+const acceptTermsField = z
+  .boolean()
+  .refine((v) => v === true, { message: 'You must accept the Privacy Policy and Terms and Conditions.' });
+
 const registerSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters.').max(80),
   email: z.string().trim().toLowerCase().email('Enter a valid email address.').max(120),
@@ -24,6 +29,7 @@ const registerSchema = z.object({
   district: z.string().trim().max(120).optional().or(z.literal('')),
   state: z.string().trim().max(120).optional().or(z.literal('')),
   pincode: z.string().trim().max(12).optional().or(z.literal('')),
+  acceptTerms: acceptTermsField,
 });
 
 const loginSchema = z.object({
@@ -55,6 +61,91 @@ async function loadPopulatedUser(id: string) {
   const user = await User.findById(id).populate('department', 'name code');
   if (!user) throw new ApiError(404, 'User not found.');
   return publicUser(user);
+}
+
+const googleRegisterSchema = z.object({
+  registrationToken: z.string().min(10, 'Google sign-up session is missing. Please click Continue with Google again.'),
+  localityId: z.string().regex(/^[a-f\d]{24}$/i, 'Select your locality from the list.'),
+  phone: z.string().trim().max(20).optional().or(z.literal('')),
+  acceptTerms: acceptTermsField,
+});
+
+interface GoogleRegistrationPayload {
+  purpose: 'google_register' | 'google_complete';
+  sub: string;
+  email: string;
+  name: string;
+  picture?: string;
+  userId?: string;
+}
+
+/**
+ * Verifies a Google ID token with Google's tokeninfo endpoint and checks the
+ * claims JanTrack depends on: audience, issuer, expiry, subject and verified email.
+ * Never logs the token itself.
+ */
+async function verifyGoogleIdToken(idToken: string) {
+  console.log('[auth][google] stage=token_received');
+  let tokenInfo: any;
+  try {
+    const resp = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+    if (!resp.ok) throw new Error('Token verification failed.');
+    tokenInfo = await resp.json();
+  } catch {
+    console.warn('[auth][google] stage=token_verification_failed');
+    throw new ApiError(401, 'Google sign-in could not be verified. Please try again.', 'INVALID_GOOGLE_TOKEN');
+  }
+  console.log('[auth][google] stage=token_verified_by_google');
+  if (tokenInfo.aud !== env.googleClientId) {
+    console.warn('[auth][google] stage=audience_mismatch');
+    throw new ApiError(401, 'Google sign-in token is for a different application.', 'INVALID_GOOGLE_TOKEN');
+  }
+  const issuer = String(tokenInfo.iss || '');
+  if (issuer !== 'accounts.google.com' && issuer !== 'https://accounts.google.com') {
+    console.warn('[auth][google] stage=issuer_mismatch');
+    throw new ApiError(401, 'Google sign-in token issuer is not valid.', 'INVALID_GOOGLE_TOKEN');
+  }
+  const exp = Number(tokenInfo.exp);
+  if (!Number.isFinite(exp) || exp <= Math.floor(Date.now() / 1000)) {
+    console.warn('[auth][google] stage=token_expired');
+    throw new ApiError(401, 'Google sign-in token has expired. Please try again.', 'INVALID_GOOGLE_TOKEN');
+  }
+  if (tokenInfo.email_verified !== 'true' && tokenInfo.email_verified !== true) {
+    console.warn('[auth][google] stage=email_not_verified');
+    throw new ApiError(401, 'Your Google email address is not verified.', 'INVALID_GOOGLE_TOKEN');
+  }
+  const sub = String(tokenInfo.sub || '').trim();
+  const email = String(tokenInfo.email || '').toLowerCase().trim();
+  if (!sub || !email) {
+    console.warn('[auth][google] stage=missing_identity_claims');
+    throw new ApiError(401, 'Google account did not provide an email address.', 'INVALID_GOOGLE_TOKEN');
+  }
+  const name = String(tokenInfo.name || tokenInfo.given_name || email.split('@')[0]).trim().slice(0, 80);
+  const picture = typeof tokenInfo.picture === 'string' ? tokenInfo.picture.slice(0, 500) : '';
+  return { sub, email, name, picture };
+}
+
+function signGooglePurposeToken(payload: GoogleRegistrationPayload): string {
+  return jwt.sign(payload, env.jwtSecret, { expiresIn: '15m' });
+}
+
+function readGooglePurposeToken(token: string): GoogleRegistrationPayload {
+  let decoded: any;
+  try {
+    decoded = jwt.verify(token, env.jwtSecret);
+  } catch {
+    throw new ApiError(401, 'Your Google sign-up session has expired. Please click Continue with Google again.', 'GOOGLE_SESSION_EXPIRED');
+  }
+  if (
+    !decoded ||
+    (decoded.purpose !== 'google_register' && decoded.purpose !== 'google_complete') ||
+    typeof decoded.sub !== 'string' ||
+    typeof decoded.email !== 'string' ||
+    typeof decoded.name !== 'string'
+  ) {
+    throw new ApiError(401, 'Your Google sign-up session is not valid. Please click Continue with Google again.', 'GOOGLE_SESSION_INVALID');
+  }
+  return decoded as GoogleRegistrationPayload;
 }
 
 router.post(
@@ -136,52 +227,152 @@ router.post(
     if (!env.googleClientId) {
       throw new ApiError(503, 'Google sign-in is not configured.', 'GOOGLE_NOT_CONFIGURED');
     }
-    // Verify the Google ID token using Google's tokeninfo endpoint.
-    let tokenInfo: any;
-    try {
-      const resp = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
-      if (!resp.ok) {
-        throw new Error('Token verification failed.');
-      }
-      tokenInfo = await resp.json();
-    } catch {
-      throw new ApiError(401, 'Invalid Google sign-in token.', 'INVALID_GOOGLE_TOKEN');
-    }
-    if (tokenInfo.aud !== env.googleClientId) {
-      throw new ApiError(401, 'Google token audience mismatch.', 'INVALID_GOOGLE_TOKEN');
-    }
-    if (tokenInfo.email_verified !== 'true' && tokenInfo.email_verified !== true) {
-      throw new ApiError(401, 'Google email is not verified.', 'INVALID_GOOGLE_TOKEN');
-    }
-    const email = String(tokenInfo.email || '').toLowerCase().trim();
-    const name = String(tokenInfo.name || tokenInfo.given_name || email.split('@')[0]);
-    if (!email) {
-      throw new ApiError(401, 'Google account has no email.', 'INVALID_GOOGLE_TOKEN');
-    }
-    // Find existing user or create a new citizen account.
-    let user = await User.findOne({ email }).select('+passwordHash');
+    const profile = await verifyGoogleIdToken(idToken);
+
+    // Match an already linked Google account first, then an account with the same email.
+    let user = await User.findOne({ googleId: profile.sub });
+    if (!user) user = await User.findOne({ email: profile.email });
     if (user && !user.isActive) {
-      throw new ApiError(401, 'This account is not active.', 'ACCOUNT_INACTIVE');
+      throw new ApiError(401, 'This account is not active. Please contact an administrator.', 'ACCOUNT_INACTIVE');
     }
+    if (user && isDemoAccountBlocked(user)) {
+      throw new ApiError(401, 'Valid email or password required.', 'INVALID_GOOGLE_TOKEN');
+    }
+
     if (!user) {
-      const randomHash = await bcrypt.hash(`google-${tokenInfo.sub}-${Date.now()}`, 10);
-      user = await User.create({
-        name,
-        email,
-        passwordHash: randomHash,
-        role: 'citizen',
-        isActive: true,
-        isDemo: false,
-        residenceStatus: 'unverified',
-        address: {},
+      // New Google user: do not create an account yet. The user must first
+      // choose an active locality and accept the policies on the same page.
+      console.log('[auth][google] stage=registration_required');
+      const registrationToken = signGooglePurposeToken({
+        purpose: 'google_register',
+        sub: profile.sub,
+        email: profile.email,
+        name: profile.name,
+        picture: profile.picture,
       });
+      res.json({
+        requiresRegistration: true,
+        registrationToken,
+        profile: { name: profile.name, email: profile.email, picture: profile.picture },
+      });
+      return;
     }
+
+    // Existing account with the same email that is not linked to this Google account.
+    if (!user.googleId) {
+      console.log('[auth][google] stage=account_exists_password');
+      throw new ApiError(
+        409,
+        'An account with this email already exists. Please log in with your email and password. For your security, Google is not linked to an existing password account automatically.',
+        'ACCOUNT_EXISTS_PASSWORD'
+      );
+    }
+    if (user.googleId !== profile.sub) {
+      console.log('[auth][google] stage=google_id_conflict');
+      throw new ApiError(
+        409,
+        'This email is linked to a different Google account. Please log in with the Google account you used before.',
+        'ACCOUNT_GOOGLE_CONFLICT'
+      );
+    }
+
+    // Existing linked citizen account with missing required locality details.
+    if (user.role === 'citizen' && !user.address?.localityId && !user.address?.area) {
+      console.log('[auth][google] stage=profile_completion_required');
+      const registrationToken = signGooglePurposeToken({
+        purpose: 'google_complete',
+        sub: profile.sub,
+        email: user.email,
+        name: user.name,
+        picture: profile.picture || user.profilePicture || '',
+        userId: String(user._id),
+      });
+      res.json({
+        requiresProfileCompletion: true,
+        registrationToken,
+        profile: {
+          name: user.name,
+          email: user.email,
+          picture: profile.picture || user.profilePicture || '',
+        },
+      });
+      return;
+    }
+
+    if (profile.picture) user.profilePicture = profile.picture;
     user.lastLoginAt = new Date();
     await user.save();
     const token = signToken(user);
     setAuthCookie(res, token);
     await logAudit({ req, actor: { id: String(user._id), role: user.role }, action: 'auth.google_login', entityType: 'User', entityId: String(user._id) });
+    console.log(`[auth][google] stage=login_success role=${user.role}`);
     res.json({ user: await loadPopulatedUser(String(user._id)) });
+  })
+);
+
+router.post(
+  '/google/register',
+  asyncHandler(async (req, res) => {
+    const input = parseWith(googleRegisterSchema, req.body);
+    const payload = readGooglePurposeToken(input.registrationToken);
+    const locality = await resolveLocalityInput({ localityId: input.localityId });
+    const address = {
+      localityId: locality._id,
+      area: locality.name,
+      district: locality.district || undefined,
+      state: locality.state || undefined,
+      pincode: (locality.pincodes && locality.pincodes[0]) || undefined,
+    };
+
+    if (payload.purpose === 'google_complete') {
+      const user = await User.findById(payload.userId);
+      if (!user || !user.isActive || user.googleId !== payload.sub) {
+        throw new ApiError(401, 'Your Google session is not valid. Please click Continue with Google again.', 'GOOGLE_SESSION_INVALID');
+      }
+      // Only complete missing registration details. Preserve existing name, role and data.
+      user.address = { ...(user.address || {}), ...address } as any;
+      if (input.phone) user.phone = input.phone;
+      if (payload.picture) user.profilePicture = payload.picture;
+      user.lastLoginAt = new Date();
+      await user.save();
+      const token = signToken(user);
+      setAuthCookie(res, token);
+      await logAudit({ req, actor: { id: String(user._id), role: user.role }, action: 'auth.google_profile_completed', entityType: 'User', entityId: String(user._id) });
+      console.log('[auth][google] stage=profile_completion_success');
+      res.json({ user: await loadPopulatedUser(String(user._id)) });
+      return;
+    }
+
+    const existing = await User.findOne({ $or: [{ email: payload.email }, { googleId: payload.sub }] }).lean();
+    if (existing) {
+      throw new ApiError(409, 'An account with this email already exists. Please log in instead.', 'EMAIL_TAKEN');
+    }
+    const randomHash = await bcrypt.hash(`google-${payload.sub}-${Date.now()}-${Math.random()}`, 10);
+    const user = await User.create({
+      name: payload.name,
+      email: payload.email,
+      passwordHash: randomHash,
+      role: 'citizen', // Google sign-up can only create Citizen accounts.
+      googleId: payload.sub,
+      profilePicture: payload.picture || undefined,
+      phone: input.phone || undefined,
+      address,
+      isActive: true,
+      isDemo: false,
+      residenceStatus: 'unverified',
+    });
+    const token = signToken(user);
+    setAuthCookie(res, token);
+    await Notification.create({
+      user: user._id,
+      type: 'welcome',
+      title: 'Welcome to JanTrack',
+      message: 'Report a public problem, track progress, and help verify repairs in your locality.',
+      link: '/app/citizen/submit',
+    });
+    await logAudit({ req, actor: { id: String(user._id), role: 'citizen' }, action: 'auth.google_register', entityType: 'User', entityId: String(user._id) });
+    console.log('[auth][google] stage=registration_success role=citizen');
+    res.status(201).json({ user: await loadPopulatedUser(String(user._id)) });
   })
 );
 

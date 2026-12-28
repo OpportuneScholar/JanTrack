@@ -14,7 +14,7 @@ describe('Authentication', () => {
     const a = agent();
     const res = await a
       .post('/api/auth/register')
-      .send({ name: 'Test Citizen', email: 'New.Citizen@Example.com', password: 'Citizen@1234', area: 'Gomti Nagar', role: 'admin' });
+      .send({ name: 'Test Citizen', email: 'New.Citizen@Example.com', password: 'Citizen@1234', area: 'Gomti Nagar', role: 'admin', acceptTerms: true });
     expect(res.status).toBe(201);
     expect(res.body.user.email).toBe('new.citizen@example.com');
     expect(res.body.user.role).toBe('citizen'); // self-registration can never create an admin
@@ -29,7 +29,7 @@ describe('Authentication', () => {
   it('rejects a duplicate email address', async () => {
     const res = await agent()
       .post('/api/auth/register')
-      .send({ name: 'Copy Cat', email: 'new.citizen@example.com', password: 'Citizen@1234', area: 'Gomti Nagar' });
+      .send({ name: 'Copy Cat', email: 'new.citizen@example.com', password: 'Citizen@1234', area: 'Gomti Nagar', acceptTerms: true });
     expect(res.status).toBe(409);
     expect(res.body.error?.message).toMatch(/already exists/i);
   });
@@ -88,7 +88,7 @@ describe('Authentication', () => {
     const a = agent();
     const reg = await a
       .post('/api/auth/register')
-      .send({ name: 'Password Test', email: 'password.test@example.com', password: 'Citizen@1234', area: 'Gomti Nagar' });
+      .send({ name: 'Password Test', email: 'password.test@example.com', password: 'Citizen@1234', area: 'Gomti Nagar', acceptTerms: true });
     expect(reg.status).toBe(201);
 
     const wrong = await a
