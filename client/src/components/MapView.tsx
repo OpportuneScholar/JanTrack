@@ -111,7 +111,8 @@ export default function MapView({
   className?: string;
 }) {
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
-  const externalMapUrl = `https://www.openstreetmap.org/?mlat=${center[0]}&mlon=${center[1]}#map=${zoom}/${center[0]}/${center[1]}`;
+  const fallbackPoint = picked ? [picked.lat, picked.lng] as const : center;
+  const externalMapUrl = `https://www.openstreetmap.org/?mlat=${fallbackPoint[0]}&mlon=${fallbackPoint[1]}#map=${zoom}/${fallbackPoint[0]}/${fallbackPoint[1]}`;
 
   return (
     <div
@@ -183,8 +184,8 @@ export default function MapView({
           <div className="max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-lg">
             <p className="text-sm font-semibold text-navy-900">Map tiles are temporarily unavailable</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              The saved complaint location and coordinates are still available. Open the location in OpenStreetMap
-              to view the map.
+              The saved location is still available at <strong>{fallbackPoint[0].toFixed(5)}, {fallbackPoint[1].toFixed(5)}</strong>.
+              Open the exact point in OpenStreetMap to view the map.
             </p>
             <a
               href={externalMapUrl}
