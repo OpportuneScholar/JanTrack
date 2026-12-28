@@ -49,7 +49,7 @@ const aiAttestationSecret = createHmac('sha256', env.jwtSecret)
   .digest();
 
 function normalizeAttestationText(value?: string): string {
-  return String(value || '').replace(/\\s+/g, ' ').trim();
+  return String(value || '').replace(/\s+/g, ' ').trim();
 }
 
 function aiInputFingerprint(input: AiInput): string {
