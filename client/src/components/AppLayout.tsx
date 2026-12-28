@@ -193,7 +193,7 @@ export default function AppLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="jt-app-background min-h-screen">
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-slate-200/80 bg-white shadow-[1px_0_0_rgba(15,23,42,0.02)] lg:block">
         <SidebarContent />
@@ -216,7 +216,7 @@ export default function AppLayout() {
         </div>
       )}
 
-      <div className="lg:pl-64">
+      <div className="min-w-0 lg:pl-64">
         <div className="sticky top-0 z-30">
         <header className="flex h-14 items-center gap-1.5 border-b border-slate-200/80 bg-white/95 px-2 shadow-[0_1px_0_rgba(15,23,42,0.02)] backdrop-blur-xl sm:gap-3 sm:px-6 lg:h-[72px] lg:px-6 xl:px-8">
           {/* Mobile/tablet header: logo, location, live time, date, menu all in one row */}
