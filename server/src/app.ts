@@ -97,6 +97,8 @@ export function createApp() {
     limit: 600,
     message: 'Too many requests. Please wait a few minutes and try again.',
   });
+  app.use('/api', apiLimiter);
+
   // Reject browser-originated cross-site state changes. SameSite=Lax cookies
   // are useful defense-in-depth, but Origin validation also protects against
   // hostile sibling subdomains that are considered same-site by browsers.
@@ -152,8 +154,6 @@ export function createApp() {
     limit: 8,
     message: 'Too many locality requests from this connection. Please try again tomorrow.',
   });
-
-  app.use('/api', apiLimiter);
 
   // Prevent browsers and intermediary caches from storing authenticated API data.
   app.use('/api', (_req, res, next) => {
