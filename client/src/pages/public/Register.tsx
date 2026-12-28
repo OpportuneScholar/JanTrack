@@ -154,6 +154,7 @@ export default function Register() {
                 <LocalityPicker
                   id="reg-locality"
                   value={form.localityId}
+                  requesterEmail={form.email}
                   onChange={(id) => setForm((f) => ({ ...f, localityId: id }))}
                   onPlace={(place) => {
                     setForm((f) => ({
