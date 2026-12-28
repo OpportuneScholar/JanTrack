@@ -28,7 +28,12 @@ export default function Settings() {
   const [localities, setLocalities] = useState<any[]>([]);
   const [localityQuery, setLocalityQuery] = useState('');
   const [profile, setProfile] = useState({ name: '', phone: '' });
-  const [savingProfile, setSavingProfile] = useState(false);\n\n  const [residence, setResidence] = useState<ResidenceState | null>(null);\n  const [residenceNote, setResidenceNote] = useState('');\n  const [residenceLoading, setResidenceLoading] = useState(false);\n  const [requestingResidence, setRequestingResidence] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  const [residence, setResidence] = useState<ResidenceState | null>(null);
+  const [residenceNote, setResidenceNote] = useState('');
+  const [residenceLoading, setResidenceLoading] = useState(false);
+  const [requestingResidence, setRequestingResidence] = useState(false);
 
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '', confirm: '' });
   const [pwErrors, setPwErrors] = useState<Record<string, string>>({});
