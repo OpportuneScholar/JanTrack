@@ -401,6 +401,55 @@ router.get(
   })
 );
 
+const officialSubmissionSchema = z.object({
+  portal: z.enum(['cpgrams', 'jansunwai_up']),
+  referenceNumber: z.string().trim().min(4).max(100).optional(),
+});
+
+router.post(
+  '/:id/official-submissions',
+  requireRole('citizen'),
+  asyncHandler(async (req, res) => {
+    const user = req.user!;
+    const input = parseWith(officialSubmissionSchema, req.body);
+    const complaint = await findComplaintByIdOrCode(req.params.id);
+    if (!complaint) throw new ApiError(404, 'Complaint not found.', 'NOT_FOUND');
+    if (idOf(complaint.citizen) !== user.id) {
+      throw new ApiError(403, 'Only the citizen who filed this complaint can record an official grievance reference.', 'FORBIDDEN');
+    }
+    const state = String(complaint.location?.state || '').toLowerCase().replaceAll(' ', '');
+    if (input.portal === 'jansunwai_up' && state !== 'uttarpradesh' && state !== 'up') {
+      throw new ApiError(400, 'The Uttar Pradesh Jansunwai portal is only available for complaints located in Uttar Pradesh.', 'PORTAL_STATE_MISMATCH');
+    }
+    const rows = complaint.officialSubmissions || [];
+    let row = rows.find((item: any) => item.portal === input.portal && item.status === 'started');
+    if (input.referenceNumber) {
+      if (!row) {
+        row = { portal: input.portal, status: 'submitted', startedAt: new Date(), submittedAt: new Date(), submittedBy: user.id };
+        rows.push(row);
+      }
+      row.status = 'submitted';
+      row.referenceNumber = input.referenceNumber;
+      row.submittedAt = new Date();
+      row.submittedBy = user.id;
+    } else if (!row) {
+      const alreadySubmitted = rows.find((item: any) => item.portal === input.portal && item.status === 'submitted');
+      if (alreadySubmitted) {
+        res.json({ message: 'An official portal reference has already been recorded for this complaint.', complaint: await reloadComplaintDetail(String(complaint._id), user) });
+        return;
+      }
+      rows.push({ portal: input.portal, status: 'started', startedAt: new Date(), submittedBy: user.id });
+    }
+    complaint.officialSubmissions = rows as any;
+    await complaint.save();
+    await logAudit({ req, actor: user, action: input.referenceNumber ? 'complaint.official_reference_recorded' : 'complaint.official_portal_opened', entityType: 'Complaint', entityId: String(complaint._id), details: { complaintId: complaint.complaintId, portal: input.portal, referenceNumberRecorded: Boolean(input.referenceNumber) } });
+    res.json({
+      message: input.referenceNumber ? 'Government reference number saved. JanTrack has not independently verified it.' : 'Official portal hand-off started. Complete the submission on the government portal, then save its reference number here.',
+      complaint: await reloadComplaintDetail(String(complaint._id), user),
+    });
+  })
+);
+
 const verifySchema = z.object({
   decision: z.enum(['verified', 'partially_fixed', 'not_fixed', 'rejected']),
   comment: z.string().trim().max(600).optional().default(''),
