@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { Types } from 'mongoose';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { env } from '../config/env';
@@ -422,23 +423,36 @@ router.post(
       throw new ApiError(400, 'The Uttar Pradesh Jansunwai portal is only available for complaints located in Uttar Pradesh.', 'PORTAL_STATE_MISMATCH');
     }
     const rows = complaint.officialSubmissions || [];
-    let row = rows.find((item: any) => item.portal === input.portal && item.status === 'started');
+    const row = rows.find((item: any) => item.portal === input.portal && item.status === 'started');
+    const actorId = new Types.ObjectId(user.id);
     if (input.referenceNumber) {
-      if (!row) {
-        row = { portal: input.portal, status: 'submitted', startedAt: new Date(), submittedAt: new Date(), submittedBy: user.id };
-        rows.push(row);
+      if (row) {
+        row.status = 'submitted';
+        row.referenceNumber = input.referenceNumber;
+        row.submittedAt = new Date();
+        row.submittedBy = actorId;
+      } else {
+        rows.push({
+          portal: input.portal,
+          status: 'submitted',
+          referenceNumber: input.referenceNumber,
+          startedAt: new Date(),
+          submittedAt: new Date(),
+          submittedBy: actorId,
+        } as any);
       }
-      row.status = 'submitted';
-      row.referenceNumber = input.referenceNumber;
-      row.submittedAt = new Date();
-      row.submittedBy = user.id;
     } else if (!row) {
       const alreadySubmitted = rows.find((item: any) => item.portal === input.portal && item.status === 'submitted');
       if (alreadySubmitted) {
         res.json({ message: 'An official portal reference has already been recorded for this complaint.', complaint: await reloadComplaintDetail(String(complaint._id), user) });
         return;
       }
-      rows.push({ portal: input.portal, status: 'started', startedAt: new Date(), submittedBy: user.id });
+      rows.push({
+        portal: input.portal,
+        status: 'started',
+        startedAt: new Date(),
+        submittedBy: actorId,
+      } as any);
     }
     complaint.officialSubmissions = rows as any;
     await complaint.save();
