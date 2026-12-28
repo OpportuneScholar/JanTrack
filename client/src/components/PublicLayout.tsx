@@ -69,7 +69,7 @@ export default function PublicLayout() {
                 to={l.to}
                 end={l.end}
                 className={({ isActive }) =>
-                  `rounded-lg px-3 py-2 text-sm transition ${
+                  `rounded-xl px-3.5 py-2.5 text-[13px] transition-colors duration-150 ${
                     isActive
                       ? 'bg-brand-50 font-semibold text-brand-800 ring-1 ring-brand-200'
                       : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-navy-900'
