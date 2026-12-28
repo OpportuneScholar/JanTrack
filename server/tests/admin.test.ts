@@ -178,6 +178,7 @@ describe('Administrator management', () => {
     });
     expect(created.status).toBe(201);
     expect(created.body.user.role).toBe('officer');
+    expect(created.body.user.mustChangePassword).toBe(true);
     expect(created.body.user.department?.code).toBe('ELEC');
 
     const { agent: citizen } = await freshCitizen('Sneaky User Creator', 'sneaky');
