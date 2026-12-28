@@ -190,6 +190,12 @@ describe('Administrator management', () => {
     expect(forbidden.status).toBe(403);
 
     const newOfficer = await loginAs('new.elec.officer@test.local', 'Officer@1234');
+    expect((await newOfficer.get('/api/officer/dashboard')).status).toBe(403);
+    const passwordChange = await newOfficer.post('/api/auth/change-password').send({
+      currentPassword: 'Officer@1234',
+      newPassword: 'Officer@New1234',
+    });
+    expect(passwordChange.status).toBe(200);
     expect((await newOfficer.get('/api/officer/dashboard')).status).toBe(200);
     expect((await newOfficer.get('/api/admin/dashboard')).status).toBe(403);
 
