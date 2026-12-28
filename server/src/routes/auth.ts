@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { User, publicUser } from '../models/User';
 import { ResidenceVerification } from '../models/ResidenceVerification';
 import { Notification } from '../models/Notification';
-import { requireAuth, setAuthCookie, clearAuthCookie, signToken } from '../middleware/auth';
+import { requireAuth, requireRole, setAuthCookie, clearAuthCookie, signToken } from '../middleware/auth';
 import { ApiError, asyncHandler } from '../utils/errors';
 import { parseWith } from '../utils/validate';
 import { logAudit } from '../services/audit';
@@ -467,6 +467,7 @@ router.post(
 router.get(
   '/residence',
   requireAuth,
+  requireRole('citizen'),
   asyncHandler(async (req, res) => {
     res.json(await getResidenceStatus(req.user!.id));
   })
@@ -475,6 +476,7 @@ router.get(
 router.post(
   '/residence/request',
   requireAuth,
+  requireRole('citizen'),
   asyncHandler(async (req, res) => {
     const note = typeof req.body?.note === 'string' ? req.body.note : undefined;
     const row = await requestResidenceCheck(req.user!.id, note);
