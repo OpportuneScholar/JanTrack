@@ -1384,7 +1384,9 @@ router.post(
 router.get(
   '/locality-requests',
   asyncHandler(async (req, res) => {
-    const status = ['pending', 'approved', 'rejected'].includes(String(req.query.status)) ? String(req.query.status) : 'pending';
+    const requestedStatus = String(req.query.status);
+    const status: 'pending' | 'approved' | 'rejected' =
+      requestedStatus === 'approved' || requestedStatus === 'rejected' ? requestedStatus : 'pending';
     const items = await LocalityRequest.find({ status }).sort({ createdAt: -1 }).limit(200).populate('reviewedBy', 'name').populate('approvedLocality', 'name').lean();
     res.json({ items: items.map((row: any) => ({
       id: String(row._id), name: row.name, district: row.district, state: row.state, pincode: row.pincode || '',
