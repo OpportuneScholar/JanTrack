@@ -437,17 +437,6 @@ export function serializeComplaintDetail(
     eligibilityReason: ctx.eligibility?.eligible ? undefined : ctx.eligibility?.reason,
     eligibilityMessage: ctx.eligibility?.eligible ? '' : ctx.eligibility?.message || '',
     localityName: c.location?.area || '',
-    officialSubmissions:
-      relation === 'owner' || relation === 'admin'
-        ? (c.officialSubmissions || []).map((item: any) => ({
-            id: String(item._id),
-            portal: item.portal,
-            status: item.status,
-            referenceNumber: item.referenceNumber || '',
-            startedAt: item.startedAt,
-            submittedAt: item.submittedAt || null,
-          }))
-        : undefined,
     verification: ctx.verification,
   };
 }
