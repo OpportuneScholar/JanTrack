@@ -140,8 +140,8 @@ export function createApp() {
     message: 'Too many login or registration attempts. Please wait 15 minutes and try again.',
   });
   const aiLimiter = buildRateLimiter({
-    windowMs: 10 * 60 * 1000,
-    limit: 25,
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
     message: 'AI analysis limit reached. Please wait a few minutes and try again.',
   });
   const locationLimiter = buildRateLimiter({
