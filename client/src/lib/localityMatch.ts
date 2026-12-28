@@ -20,7 +20,7 @@ function normalize(value: string | undefined | null): string {
   return (value || '')
     .normalize('NFKD')
     .replace(/[’'".,()-]/g, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
 }
