@@ -146,7 +146,7 @@ export default function PrivacyPolicy() {
                 <li>You can deny location permission and use manual location selection.</li>
                 <li>You can review the details you enter before submitting a complaint and should avoid adding sensitive information.</li>
                 <li>You can update available profile information from your account settings.</li>
-                <li>For a privacy question or correction/deletion request, contact the JanTrack project maintainers through the private contact channel shared by the project organisers. Please do not post account details or personal data in a public issue.</li>
+                <li>The site does not currently publish a dedicated privacy contact address or an in-app correction/deletion request form. Until the maintainers publish one, do not include personal or account information in public GitHub issues.</li>
               </ul>
               <p className="mt-3 text-sm leading-relaxed text-slate-600">
                 We may update this policy as the project changes. The latest version will be published on this page.
