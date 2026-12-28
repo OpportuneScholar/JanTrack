@@ -4,6 +4,7 @@ import { User } from '../../src/models/User';
 import { Complaint } from '../../src/models/Complaint';
 import { Verification } from '../../src/models/Verification';
 import { VerificationCycle } from '../../src/models/VerificationCycle';
+import { ResidenceVerification } from '../../src/models/ResidenceVerification';
 import { Locality } from '../../src/models/Locality';
 import { migrateV2Locality } from '../../src/db/migrateV2Locality';
 import {
@@ -113,6 +114,49 @@ describe('P1-T2 localities, registration and profile validation', () => {
     // Existing votes/complaints are not moved by profile changes.
     const oldArea = await owner.agent.get('/api/complaints/area?area=Koramangala');
     expect(oldArea.status).toBe(200);
+  });
+
+  it('restricts residence-check endpoints to citizen accounts', async () => {
+    const admin = await loginAs(ADMIN.email, ADMIN.password);
+    const status = await admin.get('/api/auth/residence');
+    expect(status.status).toBe(403);
+    const request = await admin.post('/api/auth/residence/request').send({});
+    expect(request.status).toBe(403);
+  });
+
+  it('resets residence approval and closes pending checks when a citizen changes locality', async () => {
+    const koramangala = await localityByName('Koramangala');
+
+    const approved = await freshCitizen('Approved Residence Change', 'approved-residence-change', 'Indiranagar');
+    await User.updateOne({ _id: new Types.ObjectId(approved.user.id) }, { $set: { residenceStatus: 'verified' } });
+    const changedApproved = await approved.agent.patch('/api/auth/profile').send({
+      name: 'Approved Residence Change',
+      phone: '',
+      address: { localityId: koramangala.id },
+    });
+    expect(changedApproved.status).toBe(200);
+    expect(changedApproved.body.user.address.localityId).toBe(koramangala.id);
+    expect(changedApproved.body.user.residenceStatus).toBe('unverified');
+
+    const pending = await freshCitizen('Pending Residence Change', 'pending-residence-change', 'Indiranagar');
+    const pendingRow = await ResidenceVerification.create({
+      user: new Types.ObjectId(pending.user.id),
+      status: 'pending',
+      note: 'Pending check for the original locality.',
+      requestedAt: new Date(),
+    });
+    await User.updateOne({ _id: new Types.ObjectId(pending.user.id) }, { $set: { residenceStatus: 'pending' } });
+
+    const changedPending = await pending.agent.patch('/api/auth/profile').send({
+      name: 'Pending Residence Change',
+      phone: '',
+      address: { localityId: koramangala.id },
+    });
+    expect(changedPending.status).toBe(200);
+    expect(changedPending.body.user.residenceStatus).toBe('unverified');
+    const closed = await ResidenceVerification.findById(pendingRow._id).lean();
+    expect(closed?.status).toBe('rejected');
+    expect(closed?.decisionNote).toMatch(/locality changed/i);
   });
 
   it('supports admin locality CRUD and deactivation without deleting data', async () => {

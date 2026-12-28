@@ -208,25 +208,6 @@ export default function MapView({
         )}
       </MapContainer>
 
-      {tilesUnavailable && (
-        <div className="absolute inset-0 z-[1000] flex items-center justify-center bg-slate-50/95 p-4 text-center">
-          <div className="max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-lg">
-            <p className="text-sm font-semibold text-navy-900">Map tiles are temporarily unavailable</p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              The saved location is still available at <strong>{fallbackPoint[0].toFixed(5)}, {fallbackPoint[1].toFixed(5)}</strong>.
-              Open the exact point in OpenStreetMap to view the map.
-            </p>
-            <a
-              href={externalMapUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-3 inline-flex items-center justify-center rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
-            >
-              Open in OpenStreetMap
-            </a>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

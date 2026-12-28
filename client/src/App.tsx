@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { lazy, ReactNode, Suspense } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth, homeForRole } from './lib/auth';
 import type { Role } from './lib/types';
@@ -7,53 +7,53 @@ import AppLayout from './components/AppLayout';
 import { Button, PageLoader } from './components/ui';
 
 // Public pages
-import Landing from './pages/public/Landing';
-import About from './pages/public/About';
-import HowItWorks from './pages/public/HowItWorks';
-import Explore from './pages/public/Explore';
-import PublicComplaintDetail from './pages/public/PublicComplaintDetail';
-import Login from './pages/public/Login';
-import Register from './pages/public/Register';
-import JudgeDemo from './pages/public/JudgeDemo';
-import Privacy from './pages/public/Privacy';
-import Terms from './pages/public/Terms';
+const Landing = lazy(() => import('./pages/public/Landing'));
+const About = lazy(() => import('./pages/public/About'));
+const HowItWorks = lazy(() => import('./pages/public/HowItWorks'));
+const Explore = lazy(() => import('./pages/public/Explore'));
+const PublicComplaintDetail = lazy(() => import('./pages/public/PublicComplaintDetail'));
+const Login = lazy(() => import('./pages/public/Login'));
+const Register = lazy(() => import('./pages/public/Register'));
+const JudgeDemo = lazy(() => import('./pages/public/JudgeDemo'));
+const Privacy = lazy(() => import('./pages/public/Privacy'));
+const Terms = lazy(() => import('./pages/public/Terms'));
 
 // Shared authenticated pages
-import ComplaintDetail from './pages/ComplaintDetail';
-import Notifications from './pages/Notifications';
-import Profile from './pages/Profile';
+const ComplaintDetail = lazy(() => import('./pages/ComplaintDetail'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const Profile = lazy(() => import('./pages/Profile'));
 
 // Citizen pages
-import CitizenDashboard from './pages/citizen/CitizenDashboard';
-import SubmitComplaint from './pages/citizen/SubmitComplaint';
-import MyComplaints from './pages/citizen/MyComplaints';
-import AreaComplaints from './pages/citizen/AreaComplaints';
-import VerificationQueue from './pages/citizen/VerificationQueue';
-import NearbyMap from './pages/citizen/NearbyMap';
-import Settings from './pages/citizen/Settings';
+const CitizenDashboard = lazy(() => import('./pages/citizen/CitizenDashboard'));
+const SubmitComplaint = lazy(() => import('./pages/citizen/SubmitComplaint'));
+const MyComplaints = lazy(() => import('./pages/citizen/MyComplaints'));
+const AreaComplaints = lazy(() => import('./pages/citizen/AreaComplaints'));
+const VerificationQueue = lazy(() => import('./pages/citizen/VerificationQueue'));
+const NearbyMap = lazy(() => import('./pages/citizen/NearbyMap'));
+const Settings = lazy(() => import('./pages/citizen/Settings'));
 
 // Officer pages
-import OfficerDashboard from './pages/officer/OfficerDashboard';
-import OfficerComplaints from './pages/officer/OfficerComplaints';
-import OfficerPerformance from './pages/officer/OfficerPerformance';
+const OfficerDashboard = lazy(() => import('./pages/officer/OfficerDashboard'));
+const OfficerComplaints = lazy(() => import('./pages/officer/OfficerComplaints'));
+const OfficerPerformance = lazy(() => import('./pages/officer/OfficerPerformance'));
 
 // Frontline staff pages
-import FrontlineDashboard from './pages/frontline/FrontlineDashboard';
-import FrontlineComplaints from './pages/frontline/FrontlineComplaints';
+const FrontlineDashboard = lazy(() => import('./pages/frontline/FrontlineDashboard'));
+const FrontlineComplaints = lazy(() => import('./pages/frontline/FrontlineComplaints'));
 
 // Admin pages
-import AdminDashboard from './pages/admin/AdminDashboard';
-import AdminComplaints from './pages/admin/AdminComplaints';
-import AdminUsers from './pages/admin/AdminUsers';
-import AdminDepartments from './pages/admin/AdminDepartments';
-import AdminCategories from './pages/admin/AdminCategories';
-import AdminSla from './pages/admin/AdminSla';
-import AdminSuspicious from './pages/admin/AdminSuspicious';
-import AdminEscalations from './pages/admin/AdminEscalations';
-import AdminAnalytics from './pages/admin/AdminAnalytics';
-import AdminSettings from './pages/admin/AdminSettings';
-import AdminLocalities from './pages/admin/AdminLocalities';
-import AdminFeedbackReviews from './pages/admin/AdminFeedbackReviews';
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const AdminComplaints = lazy(() => import('./pages/admin/AdminComplaints'));
+const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'));
+const AdminDepartments = lazy(() => import('./pages/admin/AdminDepartments'));
+const AdminCategories = lazy(() => import('./pages/admin/AdminCategories'));
+const AdminSla = lazy(() => import('./pages/admin/AdminSla'));
+const AdminSuspicious = lazy(() => import('./pages/admin/AdminSuspicious'));
+const AdminEscalations = lazy(() => import('./pages/admin/AdminEscalations'));
+const AdminAnalytics = lazy(() => import('./pages/admin/AdminAnalytics'));
+const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'));
+const AdminLocalities = lazy(() => import('./pages/admin/AdminLocalities'));
+const AdminFeedbackReviews = lazy(() => import('./pages/admin/AdminFeedbackReviews'));
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -100,7 +100,8 @@ function NotFound() {
 
 export default function App() {
   return (
-    <Routes>
+    <Suspense fallback={<div className="min-h-screen bg-slate-50"><PageLoader label="Loading page…" /></div>}>
+      <Routes>
       {/* Public website */}
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Landing />} />
@@ -324,6 +325,7 @@ export default function App() {
       </Route>
 
       <Route path="*" element={<NotFound />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }

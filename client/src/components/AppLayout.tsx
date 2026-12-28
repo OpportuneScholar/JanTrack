@@ -185,6 +185,15 @@ export default function AppLayout() {
     setDrawerOpen(false);
   }, [location.pathname]);
 
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [drawerOpen]);
+
   if (!user) return null;
 
   const handleLogout = async () => {
@@ -202,8 +211,8 @@ export default function AppLayout() {
       {/* Mobile drawer */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-navy-950/50" onClick={() => setDrawerOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85%] bg-white shadow-lift">
+          <button type="button" className="absolute inset-0 bg-navy-950/50" onClick={() => setDrawerOpen(false)} aria-label="Close navigation menu" />
+          <aside id="dashboard-mobile-drawer" role="dialog" aria-modal="true" aria-label="Dashboard navigation" className="absolute inset-y-0 left-0 w-72 max-w-[85%] bg-white shadow-lift">
             <button
               className="absolute right-3 top-4 rounded-md p-1.5 text-slate-500 hover:bg-slate-100"
               onClick={() => setDrawerOpen(false)}
@@ -229,6 +238,8 @@ export default function AppLayout() {
               className="shrink-0 rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 sm:p-2"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open menu"
+              aria-controls="dashboard-mobile-drawer"
+              aria-expanded={drawerOpen}
             >
               <Menu className="h-5 w-5 sm:h-6 sm:w-6" />
             </button>

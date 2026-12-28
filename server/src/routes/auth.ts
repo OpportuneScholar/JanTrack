@@ -3,8 +3,9 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { User, publicUser } from '../models/User';
+import { ResidenceVerification } from '../models/ResidenceVerification';
 import { Notification } from '../models/Notification';
-import { requireAuth, setAuthCookie, clearAuthCookie, signToken } from '../middleware/auth';
+import { requireAuth, requireRole, setAuthCookie, clearAuthCookie, signToken } from '../middleware/auth';
 import { ApiError, asyncHandler } from '../utils/errors';
 import { parseWith } from '../utils/validate';
 import { logAudit } from '../services/audit';
@@ -12,6 +13,7 @@ import { isDemoAccountBlocked } from '../middleware/demoGuard';
 import { resolveLocalityInput } from '../services/localities';
 import { getResidenceStatus, requestResidenceCheck } from '../services/residenceVerification';
 import { env } from '../config/env';
+import { sameArea } from '../utils/area';
 
 const router = Router();
 
@@ -407,8 +409,13 @@ router.patch(
       area: currentAddress.area,
       localityId: currentAddress.localityId || null,
     };
+    let localityChanged = false;
     if (data.address?.localityId) {
       const locality = await resolveLocalityInput({ localityId: data.address.localityId });
+      const currentLocalityMatches = currentAddress.localityId
+        ? String(currentAddress.localityId) === String(locality._id)
+        : sameArea(currentAddress.area, locality.name);
+      localityChanged = existing.role === 'citizen' && !currentLocalityMatches;
       address.localityId = locality._id;
       address.area = locality.name;
       address.district = data.address.district || locality.district || address.district;
@@ -416,6 +423,24 @@ router.patch(
       address.pincode = data.address.pincode || (locality.pincodes && locality.pincodes[0]) || address.pincode;
     }
     if (data.address) update.address = address;
+    if (localityChanged) {
+      // Residence approval is locality-specific. A citizen changing locality
+      // must request a fresh check; any pending request for the old locality
+      // is closed so it cannot later grant eligibility in the new one.
+      const closedAt = new Date();
+      await ResidenceVerification.updateMany(
+        { user: existing._id, status: 'pending' },
+        {
+          $set: {
+            status: 'rejected',
+            decisionNote: 'Automatically closed because the registered locality changed. Submit a new residence check for the updated locality.',
+            reviewedBy: null,
+            reviewedAt: closedAt,
+          },
+        }
+      );
+      update.residenceStatus = 'unverified';
+    }
     await User.findByIdAndUpdate(req.user!.id, { $set: update }, { runValidators: true });
     await logAudit({ req, actor: req.user, action: 'auth.profile_updated', entityType: 'User', entityId: req.user!.id });
     res.json({ user: await loadPopulatedUser(req.user!.id) });
@@ -442,6 +467,7 @@ router.post(
 router.get(
   '/residence',
   requireAuth,
+  requireRole('citizen'),
   asyncHandler(async (req, res) => {
     res.json(await getResidenceStatus(req.user!.id));
   })
@@ -450,6 +476,7 @@ router.get(
 router.post(
   '/residence/request',
   requireAuth,
+  requireRole('citizen'),
   asyncHandler(async (req, res) => {
     const note = typeof req.body?.note === 'string' ? req.body.note : undefined;
     const row = await requestResidenceCheck(req.user!.id, note);
