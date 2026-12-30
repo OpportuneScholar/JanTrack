@@ -44,7 +44,7 @@ interface UserForm {
   isActive: boolean;
 }
 
-const EMPTY_FORM: UserForm = { name: '', email: '', password: '', phone: '', role: 'citizen', departmentId: '', designation: '', isActive: true };
+const EMPTY_FORM: UserForm = { name: '', email: '', password: '', phone: '', role: 'officer', departmentId: '', designation: '', isActive: true };
 
 export default function AdminUsers() {
   const { user: me } = useAuth();
@@ -200,10 +200,8 @@ export default function AdminUsers() {
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Role" htmlFor="u-role" error={fieldErrors.role} required>
           <Select id="u-role" value={form.role} onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as UserForm['role'] }))}>
-            <option value="citizen">Citizen</option>
             <option value="officer">Department Officer</option>
             <option value="frontline">Frontline Staff</option>
-            <option value="admin">Administrator</option>
           </Select>
         </Field>
         <Field label="Phone (optional)" htmlFor="u-phone">
@@ -257,7 +255,7 @@ export default function AdminUsers() {
     <div>
       <PageHeader
         title="User management"
-        description="Citizens register themselves. Create officer and administrator accounts here, assign officers to departments, and deactivate accounts when needed."
+        description="Manage department officers and frontline staff. Citizen accounts are managed through the citizen account lifecycle, not from this screen."
         actions={
           <Button onClick={openCreate}>
             <UserPlus className="h-4 w-4" /> Create user
@@ -288,10 +286,9 @@ export default function AdminUsers() {
               setPage(1);
             }}
           >
-            <option value="">All roles</option>
-            <option value="citizen">Citizens</option>
+            <option value="">All staff</option>
             <option value="officer">Officers</option>
-            <option value="admin">Administrators</option>
+            <option value="frontline">Frontline staff</option>
           </Select>
         </div>
       </Card>
