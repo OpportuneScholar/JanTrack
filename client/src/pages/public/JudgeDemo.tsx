@@ -1,13 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { homeForRole, useAuth } from '../../lib/auth';
 import {
-  ArrowRight,
   BadgeCheck,
   Check,
-  ClipboardCopy,
-  Copy,
   KeyRound,
-  Loader2,
   ShieldCheck,
   Sparkles,
   Users,
@@ -42,11 +39,10 @@ const ROLE_ICON: Record<string, any> = {
 
 export default function JudgeDemo() {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [data, setData] = useState<JudgeDemoResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selected, setSelected] = useState<string | null>(null);
-  const [copied, setCopied] = useState<string>('');
   const [handoffMessage, setHandoffMessage] = useState('');
   const [pendingKey, setPendingKey] = useState<string | null>(null);
 
@@ -66,19 +62,7 @@ export default function JudgeDemo() {
   }, []);
 
   const accounts = data?.accounts || [];
-  const selectedAccount = accounts.find((a) => a.key === selected) || null;
-
-  const copyText = async (text: string, tag: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(tag);
-      window.setTimeout(() => setCopied((v) => (v === tag ? '' : v)), 1800);
-    } catch {
-      setCopied('');
-    }
-  };
-
-  const autofillAndContinue = (account: JudgeAccount) => {
+  const enterDemo = async (account: JudgeAccount) => {
     setHandoffMessage('');
     const base = (data?.demoBaseUrl || '').trim();
     let sameOrigin = true;
@@ -93,8 +77,15 @@ export default function JudgeDemo() {
       }
     }
     if (sameOrigin) {
-      // Same-origin handoff uses in-memory router state, not URL parameters.
-      navigate('/login', { state: { demo: { email: account.email, password: account.password, role: account.role } } });
+      setPendingKey(account.key);
+      try {
+        const loggedIn = await login(account.email, account.password);
+        navigate(homeForRole(loggedIn.role), { replace: true });
+      } catch (err: any) {
+        setHandoffMessage(err?.message || 'Could not open this demo account. Please try again.');
+      } finally {
+        setPendingKey(null);
+      }
       return;
     }
     // Separate demo deployment: open its login page (no credentials in the URL),
@@ -114,7 +105,7 @@ export default function JudgeDemo() {
       );
       window.removeEventListener('message', onMessage);
       setPendingKey(null);
-      setHandoffMessage('Demo login opened in a new tab with the credentials filled in. Click Log in there to continue.');
+      setHandoffMessage('Demo workspace opened in a new tab. Signing in automatically…');
     };
     window.addEventListener('message', onMessage);
   };
@@ -130,8 +121,8 @@ export default function JudgeDemo() {
             Experience JanTrack in Action
           </h1>
           <p className="mt-3 text-base leading-relaxed text-slate-600">
-            Explore how citizens report problems, officers take action and the public verifies resolution. Pick a role to
-            see its demo login. All demo accounts run in an isolated demo database and never touch real JanTrack data.
+            Explore how citizens report problems, officers take action and the public verifies resolution. Choose a role
+            to enter its workspace instantly. All demo accounts run in an isolated demo database and never touch real JanTrack data.
           </p>
         </div>
 
@@ -166,13 +157,10 @@ export default function JudgeDemo() {
             <div className="mt-8 grid gap-5 md:grid-cols-2">
               {accounts.map((account) => {
                 const Icon = ROLE_ICON[account.role] || Users;
-                const isSelected = selected === account.key;
                 return (
                   <Card
                     key={account.key}
-                    className={`flex h-full flex-col transition ${
-                      isSelected ? 'border-brand-400 ring-2 ring-brand-200' : 'hover:border-brand-300'
-                    }`}
+                    className="flex h-full flex-col transition hover:border-brand-300"
                   >
                     <div className="flex flex-1 flex-col p-5">
                       <div className="flex items-start justify-between gap-3">
@@ -185,11 +173,7 @@ export default function JudgeDemo() {
                             <p className="text-xs text-slate-500">{account.name}</p>
                           </div>
                         </div>
-                        {isSelected && (
-                          <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-800 ring-1 ring-brand-200">
-                            Selected
-                          </span>
-                        )}
+
                       </div>
                       <p className="mt-3 text-sm leading-relaxed text-slate-600">{account.description}</p>
                       <ul className="mt-4 space-y-1.5">
@@ -201,8 +185,14 @@ export default function JudgeDemo() {
                         ))}
                       </ul>
                       <div className="mt-5 flex-1" />
-                      <Button className="w-full" onClick={() => { setSelected(account.key); setHandoffMessage(''); }}>
-                        <KeyRound className="h-4 w-4" /> Access demo
+                      <Button
+                        className="w-full"
+                        onClick={() => enterDemo(account)}
+                        loading={pendingKey === account.key}
+                        disabled={pendingKey !== null && pendingKey !== account.key}
+                      >
+                        <KeyRound className="h-4 w-4" />
+                        {pendingKey === account.key ? 'Opening workspace…' : `Continue as ${account.label}`}
                       </Button>
                     </div>
                   </Card>
@@ -210,77 +200,10 @@ export default function JudgeDemo() {
               })}
             </div>
 
-            {selectedAccount && (
-              <Card className="mt-6 overflow-hidden border-brand-200">
-                <div className="border-b border-brand-100 bg-brand-50/60 px-5 py-4">
-                  <h2 className="text-base font-semibold text-navy-900">{selectedAccount.label} — demo credentials</h2>
-                  <p className="mt-1 text-sm text-slate-600">
-                    These verified demo credentials belong to the isolated demo environment. Copy them, or use Autofill
-                    &amp; Continue to fill the login form. You still click Log in yourself.
-                  </p>
-                </div>
-                <div className="space-y-4 p-5">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Email</p>
-                      <div className="mt-1 flex items-center justify-between gap-2">
-                        <code className="min-w-0 truncate text-sm text-navy-900">{selectedAccount.email}</code>
-                        <button
-                          type="button"
-                          onClick={() => copyText(selectedAccount.email, 'email')}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
-                          aria-label="Copy demo email"
-                        >
-                          {copied === 'email' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                          {copied === 'email' ? 'Copied' : 'Copy'}
-                        </button>
-                      </div>
-                    </div>
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Password</p>
-                      <div className="mt-1 flex items-center justify-between gap-2">
-                        <code className="min-w-0 truncate text-sm text-navy-900">{selectedAccount.password}</code>
-                        <button
-                          type="button"
-                          onClick={() => copyText(selectedAccount.password, 'password')}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
-                          aria-label="Copy demo password"
-                        >
-                          {copied === 'password' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                          {copied === 'password' ? 'Copied' : 'Copy'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      onClick={() => autofillAndContinue(selectedAccount)}
-                      loading={pendingKey === selectedAccount.key}
-                    >
-                      {pendingKey === selectedAccount.key ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <ArrowRight className="h-4 w-4" />
-                      )}
-                      Autofill &amp; Continue
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        copyText(`${selectedAccount.email}\n${selectedAccount.password}`, 'both')
-                      }
-                    >
-                      {copied === 'both' ? <Check className="h-4 w-4" /> : <ClipboardCopy className="h-4 w-4" />}
-                      {copied === 'both' ? 'Copied email and password' : 'Copy email and password'}
-                    </Button>
-                  </div>
-                  {handoffMessage && <Alert tone="info">{handoffMessage}</Alert>}
-                  <p className="text-xs leading-relaxed text-slate-500">
-                    Demo sessions use the isolated demo database. Production users, real complaints and Google login are
-                    not affected.
-                  </p>
-                </div>
-              </Card>
+            {handoffMessage && (
+              <div className="mt-6 max-w-2xl">
+                <Alert tone="info">{handoffMessage}</Alert>
+              </div>
             )}
           </>
         )}

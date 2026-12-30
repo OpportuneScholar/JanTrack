@@ -52,11 +52,22 @@ export default function Login() {
         setPassword(data.password);
         setDemoNotice(true);
         setError('');
+        setBusy(true);
+        void login(data.email, data.password)
+          .then((loggedIn) => {
+            const requested = location.state?.from;
+            const target = requested && requested.startsWith('/app') ? requested : homeForRole(loggedIn.role);
+            navigate(target, { replace: true });
+          })
+          .catch((err: any) => {
+            setError(err instanceof ApiError ? err.message : 'Demo login failed. Please try again.');
+          })
+          .finally(() => setBusy(false));
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, []);
+  }, [login, location.state?.from, navigate]);
 
   if (user) return <Navigate to={homeForRole(user.role)} replace />;
 
@@ -123,8 +134,7 @@ export default function Login() {
           <form onSubmit={onSubmit} className="space-y-4 p-5" noValidate>
             {demoNotice && (
               <Alert tone="info">
-                Demo credentials are filled in. Click "Log in" to continue with the selected demo role. Demo accounts use
-                an isolated demo database.
+                Signing in to the selected demo workspace. Demo accounts use an isolated demo database.
               </Alert>
             )}
             {error && <Alert tone="error">{error}</Alert>}
