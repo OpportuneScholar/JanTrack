@@ -2,11 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { homeForRole, useAuth } from '../../lib/auth';
 import {
-  ArrowRight,
   BadgeCheck,
   Check,
   KeyRound,
-  Loader2,
   ShieldCheck,
   Sparkles,
   Users,
