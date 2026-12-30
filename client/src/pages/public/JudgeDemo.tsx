@@ -39,6 +39,7 @@ const ROLE_ICON: Record<string, any> = {
 
 export default function JudgeDemo() {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [data, setData] = useState<JudgeDemoResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
