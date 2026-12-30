@@ -413,8 +413,11 @@ router.get(
   '/users',
   asyncHandler(async (req, res) => {
     const { page, limit, skip } = parsePagination(req.query as Record<string, any>, 15, 100);
-    const filter: Record<string, any> = {};
-    if (req.query.role && ['citizen', 'officer', 'frontline', 'admin'].includes(String(req.query.role))) filter.role = req.query.role;
+    // This screen is intentionally limited to staff accounts. Citizen and administrator
+    // accounts are never returned by the staff-management endpoint.
+    const allowedStaffRoles = ['officer', 'frontline'];
+    const requestedRole = String(req.query.role || '');
+    const filter: Record<string, any> = { role: requestedRole && allowedStaffRoles.includes(requestedRole) ? requestedRole : { $in: allowedStaffRoles } };
     if (req.query.q && typeof req.query.q === 'string' && req.query.q.trim()) {
       const rx = new RegExp(escapeRegex(req.query.q.trim()), 'i');
       filter.$or = [{ name: rx }, { email: rx }];
@@ -431,7 +434,7 @@ const createUserSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters.').max(80),
   email: z.string().trim().toLowerCase().email('Enter a valid email address.').max(120),
   password: z.string().min(8, 'Password must be at least 8 characters.').max(100),
-  role: z.enum(['citizen', 'officer', 'frontline', 'admin']),
+  role: z.enum(['officer', 'frontline']),
   departmentId: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid department.').optional().nullable(),
   designation: z.string().trim().max(100).optional().default(''),
   phone: z.string().trim().max(20).optional().default(''),
@@ -486,7 +489,8 @@ router.patch(
     if (!isValidObjectId(req.params.id)) throw new ApiError(404, 'User not found.');
     const input = parseWith(updateUserSchema, req.body);
     const user = await User.findById(req.params.id).populate('department');
-    if (!user) throw new ApiError(404, 'User not found.', 'NOT_FOUND');
+    if (!user || !['officer', 'frontline'].includes(user.role)) throw new ApiError(404, 'Staff account not found.', 'NOT_FOUND');
+    if (input.role && !['officer', 'frontline'].includes(input.role)) throw new ApiError(400, 'Only officer and frontline staff roles can be managed here.', 'INVALID_ROLE');
     const isSelf = String(user._id) === admin.id;
     if (isSelf && input.role && input.role !== user.role) throw new ApiError(400, 'You cannot change your own role.');
     if (isSelf && input.isActive === false) throw new ApiError(400, 'You cannot deactivate your own account.');
@@ -529,7 +533,7 @@ router.post(
     if (!isValidObjectId(req.params.id)) throw new ApiError(404, 'User not found.');
     const input = parseWith(z.object({ newPassword: z.string().min(8, 'Password must be at least 8 characters.').max(100) }), req.body);
     const user = await User.findById(req.params.id).select('+passwordHash');
-    if (!user) throw new ApiError(404, 'User not found.', 'NOT_FOUND');
+    if (!user || !['officer', 'frontline'].includes(user.role)) throw new ApiError(404, 'Staff account not found.', 'NOT_FOUND');
     user.passwordHash = await bcrypt.hash(input.newPassword, 10);
     user.mustChangePassword = true;
     user.tokenVersion = Number(user.tokenVersion || 0) + 1;
