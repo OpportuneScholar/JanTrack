@@ -300,8 +300,8 @@ describe('P1-T1/T3 three feedback options, negative dispute threshold and cycles
   });
 });
 
-describe('P1-T1 admin vote invalidation (record kept, counts recalculated)', () => {
-  it('removes the vote from counts without deleting the record', async () => {
+describe('P1-T1 admin vote invalidation', () => {
+  it('rejects invalidation after a positive vote has closed the complainant-only round', async () => {
     const { admin, owner, id } = await scenario('invalidate', 'Invalidation complaint', {
       verificationQuorum: 1,
       negativeDisputeThreshold: 1,
@@ -312,13 +312,13 @@ describe('P1-T1 admin vote invalidation (record kept, counts recalculated)', () 
     const res = await admin.post(`/api/admin/verifications/${String((row as any)._id)}/invalidate`).send({
       reason: 'Duplicate device pattern found in review.',
     });
-    expect(res.status).toBe(200);
-    expect(res.body.counts.verifiedCount).toBe(0);
+    expect(res.status).toBe(409);
+    expect(res.body.error?.code).toBe('CYCLE_CLOSED');
     const stored = await Verification.findById((row as any)._id).lean();
-    expect((stored as any).invalidated).toBe(true);
-    expect((stored as any).invalidationReason).toContain('Duplicate');
+    expect((stored as any).invalidated).toBe(false);
     const complaint = await Complaint.findById(id).lean();
-    expect((complaint as any).verifiedCount).toBe(0);
+    expect((complaint as any).verifiedCount).toBe(1);
+    expect((complaint as any).status).toBe('citizen_verified');
   });
 });
 
