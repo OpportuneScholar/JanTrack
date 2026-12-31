@@ -59,15 +59,15 @@ describe('Citizen verification and negative feedback (P1 fair rules)', () => {
       .send({ decision: 'rejected', comment: 'bad' });
     expect(shortReason.status).toBe(400);
 
-    // First negative response is stored but does NOT reopen the complaint.
+    // The complainant's negative response reaches the fixed threshold of one.
     const first = await owner.agent
       .post(`/api/complaints/${id}/verify`)
       .send({ decision: 'rejected', comment: 'The patch is already sinking again after two days.' });
     expect(first.status).toBe(200);
-    expect(first.body.complaint.status).toBe('awaiting_verification');
-    expect(first.body.complaint.negativeCount).toBe(1);
-    expect(first.body.complaint.rejectionCount).toBe(0);
-    expect(first.body.complaint.verificationRound).toBe(1);
+    expect(first.body.complaint.status).toBe('reopened');
+    expect(first.body.complaint.negativeCount).toBe(0);
+    expect(first.body.complaint.rejectionCount).toBe(1);
+    expect(first.body.complaint.verificationRound).toBe(2);
 
     // A neighbour cannot add a second negative vote or influence the outcome.
     const second = await neighbour.agent
@@ -75,9 +75,9 @@ describe('Citizen verification and negative feedback (P1 fair rules)', () => {
       .send({ decision: 'not_fixed', comment: 'I checked the road this morning. The pothole is still open.' });
     expect(second.status).toBe(403);
     expect(second.body.error?.code).toBe('NOT_COMPLAINANT');
-    expect(first.body.complaint.status).toBe('reopened');
-    expect(first.body.complaint.rejectionCount).toBe(1);
-    expect(first.body.complaint.verificationRound).toBe(2);
+    expect(second.body.complaint.status).toBe('awaiting_verification');
+    expect(second.body.complaint.rejectionCount).toBe(1);
+    expect(second.body.complaint.verificationRound).toBe(2);
 
     // Counters reset for the next cycle; earlier votes stay in the record.
     const votesRound1 = await owner.agent.get(`/api/complaints/${id}`);
