@@ -82,17 +82,11 @@ export function checkEligibility(
     return {
       eligible: false,
       reason: 'NOT_IN_LOCALITY',
-      message: 'Only citizens registered in the complaint locality can verify this repair.',
+      message: 'Your registered locality must match the complaint locality to verify this repair.',
     };
   }
-  if (settings.verificationEligibility === 'verified' && user.residenceStatus !== 'verified') {
-    return {
-      eligible: false,
-      reason: 'NOT_VERIFIED_RESIDENT',
-      message:
-        'Your locality is registered, but voting in this pilot needs an approved residence check. Request one in Settings.',
-    };
-  }
+  // The complainant's account is the sole source of verification authority.
+  // Community residence-verification settings do not grant voting rights to others.
   return { eligible: true, reason: 'OK', message: '' };
 }
 
@@ -102,7 +96,6 @@ export function eligibilityForViewer(
   settings: PlatformSettings
 ): EligibilityResult {
   if (!viewer) return { eligible: false, reason: 'NOT_CITIZEN', message: 'Log in as a citizen to verify.' };
-  const owner = idOf(complaint.citizen) === viewer.id;
   if (viewer.role !== 'citizen') {
     return { eligible: false, reason: 'NOT_CITIZEN', message: 'Only citizens can verify repairs.' };
   }
