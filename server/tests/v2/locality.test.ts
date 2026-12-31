@@ -203,10 +203,10 @@ describe('P1-T2 residence verification flow', () => {
     const complaint = await createComplaint(owner.agent, { title: 'Residence eligibility complaint' });
     await driveToAwaitingVerification(officer, complaint.id);
 
-    // Unverified same-locality citizen is denied with a clear reason.
+    // A same-locality neighbour cannot verify another citizen's complaint.
     const denied = await neighbour.agent.post(`/api/complaints/${complaint.id}/verify`).send({ decision: 'verified' });
     expect(denied.status).toBe(403);
-    expect(denied.body.error?.code).toBe('NOT_VERIFIED_RESIDENT');
+    expect(denied.body.error?.code).toBe('NOT_COMPLAINANT');
 
     const requested = await neighbour.agent.post('/api/auth/residence/request').send({ note: 'Local volunteer can confirm.' });
     expect(requested.status).toBe(201);
@@ -231,9 +231,13 @@ describe('P1-T2 residence verification flow', () => {
     });
     expect(approved.status).toBe(200);
 
-    const vote = await neighbour.agent.post(`/api/complaints/${complaint.id}/verify`).send({ decision: 'verified' });
-    expect(vote.status).toBe(200);
-    expect(vote.body.complaint.status).toBe('citizen_verified');
+    const stillDenied = await neighbour.agent.post(`/api/complaints/${complaint.id}/verify`).send({ decision: 'verified' });
+    expect(stillDenied.status).toBe(403);
+    expect(stillDenied.body.error?.code).toBe('NOT_COMPLAINANT');
+
+    const ownerVote = await owner.agent.post(`/api/complaints/${complaint.id}/verify`).send({ decision: 'verified' });
+    expect(ownerVote.status).toBe(200);
+    expect(ownerVote.body.complaint.status).toBe('citizen_verified');
 
     // Revoke keeps history and removes eligibility.
     const approvedRow = await agent(); // placeholder to keep imports tidy
@@ -259,7 +263,7 @@ describe('P1-T2 residence verification flow', () => {
 describe('P1-T2 idempotent locality migration on fixture data', () => {
   it('maps unmapped records, migrates legacy votes, creates cycles, and is idempotent', async () => {
     const admin = await loginAs(ADMIN.email, ADMIN.password);
-    await patchSettings(admin, { verificationQuorum: 2 });
+    await patchSettings(admin, { verificationQuorum: 1 });
 
     // Create fixture records: one citizen and complaint with area text only.
     const owner = await freshCitizen('Migration Owner', 'mig-owner', 'Indiranagar');
