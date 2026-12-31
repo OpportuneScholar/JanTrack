@@ -641,40 +641,26 @@ export async function castVote(complaintId: any, voter: any, input: CastVoteInpu
 
 /** Notifies only the complainant; no other citizen can verify this complaint. */
 export async function notifyEligibleVerifiers(complaint: any, round: number, settings?: PlatformSettings) {
-  const s = settings || (await getSettings());
   const ownerId = idOf(complaint.citizen);
-  const recipientIds = new Set<string>();
-  if (ownerId) recipientIds.add(ownerId);
-
-  // Complainant-only policy: never notify other citizens, even if legacy
-  // settings documents contain a quorum greater than one.
-
-  const voted = new Set(
-    (
-      await Verification.find({ complaint: complaint._id, round }).select('citizen').lean()
-    ).map((v: any) => String(v.citizen))
-  );
-  const recipients = Array.from(recipientIds).filter((id) => !voted.has(id)).slice(0, 200);
+  if (!ownerId) return [];
+  const alreadyVoted = await Verification.exists({
+    complaint: complaint._id,
+    round,
+    citizen: ownerId,
+    invalidated: { $ne: true },
+  });
+  if (alreadyVoted) return [];
   const link = `/app/complaints/${complaint._id}`;
-  await Promise.all(
-    recipients.map((userId) => {
-      const isOwner = userId === ownerId;
-      return notify({
-        userId,
-        type: 'verification_requested',
-        title: isOwner
-          ? `Your complaint is ready for verification: ${complaint.complaintId}`
-          : `Repair ready to verify in your area: ${complaint.complaintId}`,
-        message: isOwner
-          ? `A repair for "${complaint.title}" is ready for your verification. Open it to verify, report a partial fix, or say it is not fixed.`
-          : `A repair for a reported problem in your locality is ready for citizen verification. Open it to check the evidence and record your feedback.`,
-        complaint: complaint._id,
-        link,
-        dedupeKey: `verification-requested:${complaint._id}:${round}:${userId}`,
-      });
-    })
-  );
-  return recipients;
+  await notify({
+    userId: ownerId,
+    type: 'verification_requested',
+    title: `Your complaint is ready for verification: ${complaint.complaintId}`,
+    message: `A repair for "${complaint.title}" is ready for your verification. Open it to verify, report a partial fix, or say it is not fixed.`,
+    complaint: complaint._id,
+    link,
+    dedupeKey: `verification-requested:${complaint._id}:${round}:${ownerId}`,
+  });
+  return [ownerId];
 }
 
 /** Marks a vote as invalidated (never deletes it) and recalculates the open round counters. */
