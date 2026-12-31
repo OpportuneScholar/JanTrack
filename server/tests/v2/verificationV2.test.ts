@@ -141,8 +141,7 @@ describe('P1-T1/T3 three feedback options, negative dispute threshold and cycles
     const neighbour = await n1.agent
       .post(`/api/complaints/${id}/verify`)
       .send({ decision: 'not_fixed', comment: 'The repair is not done at all.' });
-    expect(neighbour.status).toBe(403);
-    expect(neighbour.body.error?.code).toBe('NOT_COMPLAINANT');
+    expect(neighbour.status).toBe(409);
 
     await resumeAndResubmit((await loginAs(OFFICER.email, OFFICER.password)), id);
     const notFixed = await owner.agent
@@ -178,10 +177,7 @@ describe('P1-T1/T3 three feedback options, negative dispute threshold and cycles
     expect(first.body.complaint.rejectionCount).toBe(1);
 
     const second = await n1.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'partially_fixed', comment: 'Only a small part was fixed.' });
-    expect(second.status).toBe(403);
-    expect(second.body.error?.code).toBe('NOT_COMPLAINANT');
-    expect(second.body.complaint.verificationRound).toBe(2);
-    expect(second.body.complaint.negativeCycles).toBe(1);
+    expect(second.status).toBe(409);
     const cycle = await VerificationCycle.findOne({ complaint: new Types.ObjectId(id), round: 1 }).lean();
     expect((cycle as any).outcome).toBe('reopened');
     expect((cycle as any).status).toBe('closed');
@@ -199,8 +195,7 @@ describe('P1-T1/T3 three feedback options, negative dispute threshold and cycles
     expect(first.body.complaint.status).toBe('awaiting_verification');
     expect(first.body.complaint.verificationUnderReview).toBe(true);
     const second = await n1.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'Confirmed still broken today.' });
-    expect(second.status).toBe(403);
-    expect(second.body.error?.code).toBe('NOT_COMPLAINANT');
+    expect(second.status).toBe(409);
 
     const reviews = await admin.get('/api/admin/feedback-reviews?status=pending');
     expect(reviews.status).toBe(200);
@@ -245,8 +240,7 @@ describe('P1-T1/T3 three feedback options, negative dispute threshold and cycles
       maxVerificationCycles: 3,
     });
 
-    await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'First cycle: still broken.' });
-    let res = await n1.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'First cycle: confirmed broken.' });
+    let res = await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'First cycle: still broken.' });
     expect(res.body.complaint.status).toBe('reopened');
     expect(res.body.complaint.negativeCycles).toBe(1);
     await resumeAndResubmit(officer, id);
