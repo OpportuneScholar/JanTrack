@@ -59,6 +59,13 @@ describe('Citizen verification and negative feedback (P1 fair rules)', () => {
       .send({ decision: 'rejected', comment: 'bad' });
     expect(shortReason.status).toBe(400);
 
+    // A same-locality neighbour is rejected while the verification round is open.
+    const second = await neighbour.agent
+      .post(`/api/complaints/${id}/verify`)
+      .send({ decision: 'not_fixed', comment: 'I checked the road this morning. The pothole is still open.' });
+    expect(second.status).toBe(403);
+    expect(second.body.error?.code).toBe('NOT_COMPLAINANT');
+
     // The complainant's negative response reaches the fixed threshold of one.
     const first = await owner.agent
       .post(`/api/complaints/${id}/verify`)
@@ -66,17 +73,6 @@ describe('Citizen verification and negative feedback (P1 fair rules)', () => {
     expect(first.status).toBe(200);
     expect(first.body.complaint.status).toBe('reopened');
     expect(first.body.complaint.negativeCount).toBe(0);
-    expect(first.body.complaint.rejectionCount).toBe(1);
-    expect(first.body.complaint.verificationRound).toBe(2);
-
-    // A same-locality neighbour is rejected before the complainant votes.
-    const second = await neighbour.agent
-      .post(`/api/complaints/${id}/verify`)
-      .send({ decision: 'not_fixed', comment: 'I checked the road this morning. The pothole is still open.' });
-    expect(second.status).toBe(403);
-    expect(second.body.error?.code).toBe('NOT_COMPLAINANT');
-
-    expect(first.body.complaint.status).toBe('reopened');
     expect(first.body.complaint.rejectionCount).toBe(1);
     expect(first.body.complaint.verificationRound).toBe(2);
 
