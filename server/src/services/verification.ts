@@ -653,20 +653,8 @@ export async function notifyEligibleVerifiers(complaint: any, round: number, set
   const recipientIds = new Set<string>();
   if (ownerId) recipientIds.add(ownerId);
 
-  if (s.verificationQuorum > 1) {
-    const filter: Record<string, any> = { role: 'citizen', isActive: true };
-    const localityId = idOf(complaint.location?.localityId);
-    if (localityId) {
-      filter['address.localityId'] = complaint.location.localityId;
-    } else if (complaint.location?.area) {
-      filter['address.area'] = new RegExp(`^\\s*${String(complaint.location.area).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i');
-    } else {
-      return [];
-    }
-    if (s.verificationEligibility === 'verified') filter.residenceStatus = 'verified';
-    const citizens = await User.find(filter).select('_id').limit(200).lean();
-    for (const c of citizens) recipientIds.add(String(c._id));
-  }
+  // Complainant-only policy: never notify other citizens, even if legacy
+  // settings documents contain a quorum greater than one.
 
   const voted = new Set(
     (
