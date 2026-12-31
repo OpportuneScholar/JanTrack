@@ -28,8 +28,8 @@ afterAll(async () => {
 });
 
 const BASE = {
-  verificationQuorum: 2,
-  negativeDisputeThreshold: 2,
+  verificationQuorum: 1,
+  negativeDisputeThreshold: 1,
   negativeOutcomePolicy: 'reopen',
   verificationEligibility: 'registered',
   maxVerificationCycles: 3,
@@ -72,37 +72,35 @@ async function resumeAndResubmit(officer: any, id: string) {
 
 describe('P1-T1 positive quorum, eligibility and duplicate prevention', () => {
   it('reaches quorum 2 only after two eligible citizens verify and rejects cross-locality voters', async () => {
-    const { owner, n1, n2, outsider, id } = await scenario('quorum', 'Quorum two complaint', { verificationQuorum: 2 });
+    const { owner, n1, n2, outsider, id } = await scenario('quorum', 'Quorum two complaint', { verificationQuorum: 1 });
 
     const cross = await outsider.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'verified' });
     expect(cross.status).toBe(403);
-    expect(cross.body.error?.code).toBe('NOT_IN_LOCALITY');
+    expect(cross.body.error?.code).toBe('NOT_COMPLAINANT');
+
+    const neighbour = await n1.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'verified' });
+    expect(neighbour.status).toBe(403);
+    expect(neighbour.body.error?.code).toBe('NOT_COMPLAINANT');
 
     const first = await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'verified' });
     expect(first.status).toBe(200);
-    expect(first.body.complaint.status).toBe('awaiting_verification');
+    expect(first.body.complaint.status).toBe('citizen_verified');
     expect(first.body.complaint.verifiedCount).toBe(1);
-    expect(first.body.complaint.verification.required).toBe(2);
+    expect(first.body.complaint.verification.required).toBe(1);
 
     const dup = await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'verified' });
     expect(dup.status).toBe(409);
-    expect(dup.body.error?.code).toBe('ALREADY_VOTED');
-
-    const second = await n1.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'verified' });
-    expect(second.status).toBe(200);
-    expect(second.body.complaint.status).toBe('citizen_verified');
-    expect(second.body.complaint.verifiedCount).toBe(2);
 
     const late = await n2.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'verified' });
     expect(late.status).toBe(409);
 
     const detail = await owner.agent.get(`/api/complaints/${id}`);
     expect(detail.body.complaint.verification.cycles[0].outcome).toBe('verified');
-    expect(detail.body.complaint.votes.length).toBe(2);
+    expect(detail.body.complaint.votes.length).toBe(1);
   });
 
   it('handles simultaneous duplicate votes safely (one accepted, one rejected)', async () => {
-    const { owner, id } = await scenario('concurrent', 'Concurrent duplicate vote complaint', { verificationQuorum: 2 });
+    const { owner, id } = await scenario('concurrent', 'Concurrent duplicate vote complaint', { verificationQuorum: 1 });
     const [a, b] = await Promise.all([
       owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'verified' }),
       owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'verified' }),
@@ -113,7 +111,7 @@ describe('P1-T1 positive quorum, eligibility and duplicate prevention', () => {
   });
 
   it('denies inactive citizens at the eligibility check', async () => {
-    const { owner, id } = await scenario('inactive', 'Inactive citizen complaint', { verificationQuorum: 2 });
+    const { owner, id } = await scenario('inactive', 'Inactive citizen complaint', { verificationQuorum: 1 });
     await User.updateOne({ _id: new Types.ObjectId(owner.user.id) }, { $set: { isActive: false } });
     const res = await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'verified' });
     expect([401, 403]).toContain(res.status);
@@ -123,8 +121,8 @@ describe('P1-T1 positive quorum, eligibility and duplicate prevention', () => {
 describe('P1-T1/T3 three feedback options, negative dispute threshold and cycles', () => {
   it('records all three feedback options and requires a reason for negative feedback', async () => {
     const { owner, n1, n2, id } = await scenario('feedback', 'Three feedback options complaint', {
-      verificationQuorum: 3,
-      negativeDisputeThreshold: 3,
+      verificationQuorum: 1,
+      negativeDisputeThreshold: 1,
     });
 
     const partialNoReason = await owner.agent
@@ -137,45 +135,49 @@ describe('P1-T1/T3 three feedback options, negative dispute threshold and cycles
       .post(`/api/complaints/${id}/verify`)
       .send({ decision: 'partially_fixed', comment: 'One half of the pothole is still open.' });
     expect(partial.status).toBe(200);
-    expect(partial.body.complaint.status).toBe('awaiting_verification');
-    expect(partial.body.complaint.negativeCount).toBe(1);
-    expect(partial.body.complaint.partialCount).toBe(1);
+    expect(partial.body.complaint.status).toBe('reopened');
+    expect(partial.body.complaint.partialCount).toBe(0);
 
-    const notFixed = await n1.agent
+    const neighbour = await n1.agent
       .post(`/api/complaints/${id}/verify`)
-      .send({ decision: 'rejected', comment: 'The repair is not done at all.' });
+      .send({ decision: 'not_fixed', comment: 'The repair is not done at all.' });
+    expect(neighbour.status).toBe(409);
+
+    await resumeAndResubmit((await loginAs(OFFICER.email, OFFICER.password)), id);
+    const notFixed = await owner.agent
+      .post(`/api/complaints/${id}/verify`)
+      .send({ decision: 'not_fixed', comment: 'The repair is not done at all.' });
     expect(notFixed.status).toBe(200);
-    expect(notFixed.body.complaint.status).toBe('awaiting_verification');
-    expect(notFixed.body.complaint.negativeCount).toBe(2);
+    expect(notFixed.body.complaint.status).toBe('reopened');
     const stored = await Verification.findOne({
       complaint: new Types.ObjectId(id),
-      citizen: new Types.ObjectId(n1.user.id),
+      citizen: new Types.ObjectId(owner.user.id),
+      round: 2,
     }).lean();
     expect((stored as any).decision).toBe('not_fixed');
     const review = await FeedbackReview.findOne({ complaint: new Types.ObjectId(id), type: 'not_fixed', status: 'pending' }).lean();
     expect(review).toBeTruthy();
 
-    const verified = await n2.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'verified' });
+    await resumeAndResubmit((await loginAs(OFFICER.email, OFFICER.password)), id);
+    const verified = await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'verified' });
     expect(verified.status).toBe(200);
-    expect(verified.body.complaint.status).toBe('awaiting_verification');
+    expect(verified.body.complaint.status).toBe('citizen_verified');
     expect(verified.body.complaint.verifiedCount).toBe(1);
   });
 
   it('reopens only when the negative dispute threshold is reached (policy reopen)', async () => {
     const { owner, n1, id } = await scenario('negreopen', 'Negative threshold reopen complaint', {
-      verificationQuorum: 3,
-      negativeDisputeThreshold: 2,
+      verificationQuorum: 1,
+      negativeDisputeThreshold: 1,
       negativeOutcomePolicy: 'reopen',
     });
     const first = await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'Still broken after repair.' });
-    expect(first.body.complaint.status).toBe('awaiting_verification');
-    expect(first.body.complaint.rejectionCount).toBe(0);
+    expect(first.status).toBe(200);
+    expect(first.body.complaint.status).toBe('reopened');
+    expect(first.body.complaint.rejectionCount).toBe(1);
 
     const second = await n1.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'partially_fixed', comment: 'Only a small part was fixed.' });
-    expect(second.status).toBe(200);
-    expect(second.body.complaint.status).toBe('reopened');
-    expect(second.body.complaint.verificationRound).toBe(2);
-    expect(second.body.complaint.negativeCycles).toBe(1);
+    expect(second.status).toBe(409);
     const cycle = await VerificationCycle.findOne({ complaint: new Types.ObjectId(id), round: 1 }).lean();
     expect((cycle as any).outcome).toBe('reopened');
     expect((cycle as any).status).toBe('closed');
@@ -183,16 +185,18 @@ describe('P1-T1/T3 three feedback options, negative dispute threshold and cycles
 
   it('applies admin_review policy, supports dismiss and admin reopen, and never sets Citizen Verified', async () => {
     const { admin, owner, n1, id } = await scenario('adminreview', 'Admin review policy complaint', {
-      verificationQuorum: 3,
-      negativeDisputeThreshold: 2,
+      verificationQuorum: 1,
+      negativeDisputeThreshold: 1,
       negativeOutcomePolicy: 'admin_review',
     });
-    await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'The problem is still there.' });
+    const first = await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'The problem is still there.' });
+    expect(first.status).toBe(200);
+    expect(first.body.pendingReview).toBe(true);
+    expect(first.body.complaint.status).toBe('awaiting_verification');
+    expect(first.body.complaint.verificationUnderReview).toBe(true);
     const second = await n1.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'Confirmed still broken today.' });
-    expect(second.status).toBe(200);
-    expect(second.body.pendingReview).toBe(true);
-    expect(second.body.complaint.status).toBe('awaiting_verification');
-    expect(second.body.complaint.verificationUnderReview).toBe(true);
+    expect(second.status).toBe(403);
+    expect(second.body.error?.code).toBe('NOT_COMPLAINANT');
 
     const reviews = await admin.get('/api/admin/feedback-reviews?status=pending');
     expect(reviews.status).toBe(200);
@@ -211,7 +215,7 @@ describe('P1-T1/T3 three feedback options, negative dispute threshold and cycles
     expect((afterDismiss as any).verificationUnderReview).toBe(false);
 
     const fresh = await scenario('adminreopen', 'Admin reopen complaint', {
-      verificationQuorum: 3,
+      verificationQuorum: 1,
       negativeDisputeThreshold: 1,
       negativeOutcomePolicy: 'admin_review',
     });
@@ -231,26 +235,23 @@ describe('P1-T1/T3 three feedback options, negative dispute threshold and cycles
 
   it('escalates to admin after maxVerificationCycles and allows another cycle after admin accept', async () => {
     const { admin, officer, owner, n1, id } = await scenario('cyclelimit', 'Cycle limit complaint', {
-      verificationQuorum: 3,
-      negativeDisputeThreshold: 2,
+      verificationQuorum: 1,
+      negativeDisputeThreshold: 1,
       negativeOutcomePolicy: 'reopen',
       maxVerificationCycles: 3,
     });
 
-    await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'First cycle: still broken.' });
-    let res = await n1.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'First cycle: confirmed broken.' });
+    let res = await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'First cycle: still broken.' });
     expect(res.body.complaint.status).toBe('reopened');
     expect(res.body.complaint.negativeCycles).toBe(1);
     await resumeAndResubmit(officer, id);
 
-    await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'Second cycle: still broken.' });
-    res = await n1.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'Second cycle: confirmed broken.' });
+    res = await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'Second cycle: still broken.' });
     expect(res.body.complaint.status).toBe('reopened');
     expect(res.body.complaint.negativeCycles).toBe(2);
     await resumeAndResubmit(officer, id);
 
-    await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'partially_fixed', comment: 'Third cycle: only part fixed.' });
-    res = await n1.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'Third cycle: still broken.' });
+    res = await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'partially_fixed', comment: 'Third cycle: only part fixed.' });
     expect(res.status).toBe(200);
     expect(res.body.complaint.status).toBe('escalated');
     const escalation = await Escalation.findOne({ complaint: new Types.ObjectId(id), source: 'system', status: 'pending' }).lean();
@@ -275,7 +276,7 @@ describe('P1-T1/T3 three feedback options, negative dispute threshold and cycles
 
   it('expires an open verification cycle to admin review without auto-verify or auto-reopen', async () => {
     const { admin, owner, id } = await scenario('expiry', 'Expiry complaint', {
-      verificationQuorum: 3,
+      verificationQuorum: 1,
       verificationWindowHours: 72,
     });
     await VerificationCycle.updateMany(
@@ -300,11 +301,11 @@ describe('P1-T1/T3 three feedback options, negative dispute threshold and cycles
   });
 });
 
-describe('P1-T1 admin vote invalidation (record kept, counts recalculated)', () => {
-  it('removes the vote from counts without deleting the record', async () => {
+describe('P1-T1 admin vote invalidation', () => {
+  it('rejects invalidation after a positive vote has closed the complainant-only round', async () => {
     const { admin, owner, id } = await scenario('invalidate', 'Invalidation complaint', {
-      verificationQuorum: 3,
-      negativeDisputeThreshold: 3,
+      verificationQuorum: 1,
+      negativeDisputeThreshold: 1,
     });
     const vote = await owner.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'verified' });
     expect(vote.status).toBe(200);
@@ -312,13 +313,13 @@ describe('P1-T1 admin vote invalidation (record kept, counts recalculated)', () 
     const res = await admin.post(`/api/admin/verifications/${String((row as any)._id)}/invalidate`).send({
       reason: 'Duplicate device pattern found in review.',
     });
-    expect(res.status).toBe(200);
-    expect(res.body.counts.verifiedCount).toBe(0);
+    expect(res.status).toBe(409);
+    expect(res.body.error?.code).toBe('CYCLE_CLOSED');
     const stored = await Verification.findById((row as any)._id).lean();
-    expect((stored as any).invalidated).toBe(true);
-    expect((stored as any).invalidationReason).toContain('Duplicate');
+    expect((stored as any).invalidated).toBe(false);
     const complaint = await Complaint.findById(id).lean();
-    expect((complaint as any).verifiedCount).toBe(0);
+    expect((complaint as any).verifiedCount).toBe(1);
+    expect((complaint as any).status).toBe('citizen_verified');
   });
 });
 
@@ -336,15 +337,14 @@ describe('P1-T4 targeted verification notifications', () => {
     expect(open.status).toBe(200);
   });
 
-  it('quorum 2 notifies eligible citizens in the locality, excludes other locality and voters, and dedupes retries', async () => {
-    const { owner, n1, n2, outsider, id } = await scenario('notify2', 'Notify quorum two complaint', { verificationQuorum: 2 });
-    for (const u of [owner, n1, n2]) {
+  it('never notifies neighbours and dedupes complainant-only notification retries', async () => {
+    const { owner, n1, n2, outsider, id } = await scenario('notify2', 'Notify quorum two complaint', { verificationQuorum: 1 });
+    const ownerNotes = await Notification.find({ user: new Types.ObjectId(owner.user.id), type: 'verification_requested', complaint: new Types.ObjectId(id) }).lean();
+    expect(ownerNotes.length).toBe(1);
+    expect((ownerNotes[0] as any).link).toBe(`/app/complaints/${id}`);
+    for (const u of [n1, n2]) {
       const notes = await Notification.find({ user: new Types.ObjectId(u.user.id), type: 'verification_requested', complaint: new Types.ObjectId(id) }).lean();
-      expect(notes.length).toBe(1);
-      const link = (notes[0] as any).link;
-      expect(link).toBe(`/app/complaints/${id}`);
-      const res = await u.agent.get(`/api/complaints/${id}`);
-      expect(res.status).toBe(200);
+      expect(notes.length).toBe(0);
     }
     const outNotes = await Notification.find({ user: new Types.ObjectId(outsider.user.id), type: 'verification_requested', complaint: new Types.ObjectId(id) }).lean();
     expect(outNotes.length).toBe(0);

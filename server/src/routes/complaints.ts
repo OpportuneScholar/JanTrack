@@ -277,7 +277,7 @@ router.get(
       res.json({ items: [], total: 0, verificationRequired: quorum });
       return;
     }
-    const filter: Record<string, any> = { status: 'awaiting_verification' };
+    const filter: Record<string, any> = { status: 'awaiting_verification', citizen: user.id };
     if ((userDoc as any).address?.localityId) filter['location.localityId'] = (userDoc as any).address.localityId;
     else if (user.area) filter['location.area'] = areaFilter(user.area)['location.area'];
     else {

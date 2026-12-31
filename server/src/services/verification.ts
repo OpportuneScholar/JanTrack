@@ -50,14 +50,14 @@ export function sameLocality(user: any, complaint: any): boolean {
 
 export interface EligibilityResult {
   eligible: boolean;
-  reason: 'OK' | 'NOT_CITIZEN' | 'NOT_IN_LOCALITY' | 'INACTIVE_CITIZEN' | 'NOT_VERIFIED_RESIDENT';
+  reason: 'OK' | 'NOT_CITIZEN' | 'NOT_COMPLAINANT' | 'NOT_IN_LOCALITY' | 'INACTIVE_CITIZEN' | 'NOT_VERIFIED_RESIDENT';
   message: string;
 }
 
 /**
- * Server-side voter eligibility. The caller must be an active citizen whose
- * registered locality matches the complaint locality. GPS coordinates and
- * device location are never used here.
+ * Server-side verification eligibility. Only the active citizen who created
+ * the complaint may verify its repair. GPS coordinates and device location
+ * are never used to establish ownership or eligibility.
  */
 export function checkEligibility(
   user: any,
@@ -71,21 +71,22 @@ export function checkEligibility(
     return { eligible: false, reason: 'INACTIVE_CITIZEN', message: 'Inactive accounts cannot verify repairs.' };
   }
   const owner = idOf(complaint.citizen) === idOf(user.id || user._id);
+  if (!owner) {
+    return {
+      eligible: false,
+      reason: 'NOT_COMPLAINANT',
+      message: 'Only the citizen who submitted this complaint can verify its repair.',
+    };
+  }
   if (!sameLocality(user, complaint)) {
     return {
       eligible: false,
       reason: 'NOT_IN_LOCALITY',
-      message: 'Only citizens registered in the complaint locality can verify this repair.',
+      message: 'Your registered locality must match the complaint locality to verify this repair.',
     };
   }
-  if (settings.verificationEligibility === 'verified' && !owner && user.residenceStatus !== 'verified') {
-    return {
-      eligible: false,
-      reason: 'NOT_VERIFIED_RESIDENT',
-      message:
-        'Your locality is registered, but voting in this pilot needs an approved residence check. Request one in Settings.',
-    };
-  }
+  // The complainant's account is the sole source of verification authority.
+  // Community residence-verification settings do not grant voting rights to others.
   return { eligible: true, reason: 'OK', message: '' };
 }
 
@@ -95,7 +96,6 @@ export function eligibilityForViewer(
   settings: PlatformSettings
 ): EligibilityResult {
   if (!viewer) return { eligible: false, reason: 'NOT_CITIZEN', message: 'Log in as a citizen to verify.' };
-  const owner = idOf(complaint.citizen) === viewer.id;
   if (viewer.role !== 'citizen') {
     return { eligible: false, reason: 'NOT_CITIZEN', message: 'Only citizens can verify repairs.' };
   }
@@ -639,54 +639,28 @@ export async function castVote(complaintId: any, voter: any, input: CastVoteInpu
   return { message, pendingReview, outcome, voteId: String(vote._id) };
 }
 
-/** Notifies only eligible verifiers. Quorum 1 notifies the complainant only. */
+/** Notifies only the complainant; no other citizen can verify this complaint. */
 export async function notifyEligibleVerifiers(complaint: any, round: number, settings?: PlatformSettings) {
-  const s = settings || (await getSettings());
   const ownerId = idOf(complaint.citizen);
-  const recipientIds = new Set<string>();
-  if (ownerId) recipientIds.add(ownerId);
-
-  if (s.verificationQuorum > 1) {
-    const filter: Record<string, any> = { role: 'citizen', isActive: true };
-    const localityId = idOf(complaint.location?.localityId);
-    if (localityId) {
-      filter['address.localityId'] = complaint.location.localityId;
-    } else if (complaint.location?.area) {
-      filter['address.area'] = new RegExp(`^\\s*${String(complaint.location.area).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i');
-    } else {
-      return [];
-    }
-    if (s.verificationEligibility === 'verified') filter.residenceStatus = 'verified';
-    const citizens = await User.find(filter).select('_id').limit(200).lean();
-    for (const c of citizens) recipientIds.add(String(c._id));
-  }
-
-  const voted = new Set(
-    (
-      await Verification.find({ complaint: complaint._id, round }).select('citizen').lean()
-    ).map((v: any) => String(v.citizen))
-  );
-  const recipients = Array.from(recipientIds).filter((id) => !voted.has(id)).slice(0, 200);
+  if (!ownerId) return [];
+  const alreadyVoted = await Verification.exists({
+    complaint: complaint._id,
+    round,
+    citizen: ownerId,
+    invalidated: { $ne: true },
+  });
+  if (alreadyVoted) return [];
   const link = `/app/complaints/${complaint._id}`;
-  await Promise.all(
-    recipients.map((userId) => {
-      const isOwner = userId === ownerId;
-      return notify({
-        userId,
-        type: 'verification_requested',
-        title: isOwner
-          ? `Your complaint is ready for verification: ${complaint.complaintId}`
-          : `Repair ready to verify in your area: ${complaint.complaintId}`,
-        message: isOwner
-          ? `A repair for "${complaint.title}" is ready for your verification. Open it to verify, report a partial fix, or say it is not fixed.`
-          : `A repair for a reported problem in your locality is ready for citizen verification. Open it to check the evidence and record your feedback.`,
-        complaint: complaint._id,
-        link,
-        dedupeKey: `verification-requested:${complaint._id}:${round}:${userId}`,
-      });
-    })
-  );
-  return recipients;
+  await notify({
+    userId: ownerId,
+    type: 'verification_requested',
+    title: `Your complaint is ready for verification: ${complaint.complaintId}`,
+    message: `A repair for "${complaint.title}" is ready for your verification. Open it to verify, report a partial fix, or say it is not fixed.`,
+    complaint: complaint._id,
+    link,
+    dedupeKey: `verification-requested:${complaint._id}:${round}:${ownerId}`,
+  });
+  return [ownerId];
 }
 
 /** Marks a vote as invalidated (never deletes it) and recalculates the open round counters. */
@@ -694,6 +668,15 @@ export async function invalidateVote(voteId: string, admin: { id: string; name: 
   const vote = await Verification.findById(voteId);
   if (!vote) throw new ApiError(404, 'Verification response not found.', 'NOT_FOUND');
   if (vote.invalidated) throw new ApiError(409, 'This verification response is already invalidated.', 'ALREADY_INVALIDATED');
+  const currentComplaint = await Complaint.findById(vote.complaint);
+  const currentOpenCycle = await VerificationCycle.findOne({ complaint: vote.complaint, round: vote.round, status: 'open' });
+  if (!currentOpenCycle && currentComplaint?.status === 'citizen_verified') {
+    throw new ApiError(
+      409,
+      'This complaint has already been citizen-verified and its round is closed. A closed verification cannot be invalidated from this screen.',
+      'CYCLE_CLOSED'
+    );
+  }
   vote.invalidated = true;
   vote.invalidatedBy = new Types.ObjectId(admin.id);
   vote.invalidatedAt = new Date();

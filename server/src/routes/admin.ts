@@ -1723,8 +1723,8 @@ router.get(
 );
 
 const settingsSchema = z.object({
-  verificationQuorum: z.coerce.number().int('Use a whole number.').min(1, 'Minimum 1.').max(10, 'Maximum 10.'),
-  negativeDisputeThreshold: z.coerce.number().int('Use a whole number.').min(1, 'Minimum 1.').max(10, 'Maximum 10.'),
+  verificationQuorum: z.literal(1, { error: 'Only the complainant can verify; quorum is fixed at 1.' }),
+  negativeDisputeThreshold: z.literal(1, { error: 'Only the complainant can verify; dispute threshold is fixed at 1.' }),
   negativeOutcomePolicy: z.enum(['reopen', 'admin_review']),
   verificationEligibility: z.enum(['registered', 'verified']),
   maxVerificationCycles: z.coerce.number().int().min(1).max(10),

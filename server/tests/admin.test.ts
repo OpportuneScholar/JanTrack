@@ -91,14 +91,14 @@ describe('Administrator management', () => {
     expect(current.body.system.storage).toBe('local');
 
     const updated = await admin.patch('/api/admin/settings').send({
-      verificationQuorum: 3,
+      verificationQuorum: 1,
       suspiciousFastResolveHours: 8,
       suspiciousRepeatThreshold: s.suspiciousRepeatThreshold,
       suspiciousReopenThreshold: s.suspiciousReopenThreshold,
       publicExplorerEnabled: s.publicExplorerEnabled,
     });
     expect(updated.status).toBe(200);
-    expect(updated.body.settings.verificationQuorum).toBe(3);
+    expect(updated.body.settings.verificationQuorum).toBe(1);
     expect(updated.body.settings.suspiciousFastResolveHours).toBe(8);
 
     const invalid = await admin.patch('/api/admin/settings').send({ verificationQuorum: 99 });

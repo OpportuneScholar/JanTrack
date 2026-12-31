@@ -100,7 +100,7 @@ export type VerificationEligibilityLevel = (typeof VERIFICATION_ELIGIBILITY_LEVE
 
 export const DEFAULT_SETTINGS = {
   verificationQuorum: 1,
-  negativeDisputeThreshold: 2,
+  negativeDisputeThreshold: 1,
   negativeOutcomePolicy: 'reopen' as NegativeOutcomePolicy,
   verificationEligibility: 'registered' as VerificationEligibilityLevel,
   maxVerificationCycles: 3,
