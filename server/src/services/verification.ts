@@ -668,6 +668,15 @@ export async function invalidateVote(voteId: string, admin: { id: string; name: 
   const vote = await Verification.findById(voteId);
   if (!vote) throw new ApiError(404, 'Verification response not found.', 'NOT_FOUND');
   if (vote.invalidated) throw new ApiError(409, 'This verification response is already invalidated.', 'ALREADY_INVALIDATED');
+  const currentComplaint = await Complaint.findById(vote.complaint);
+  const currentOpenCycle = await VerificationCycle.findOne({ complaint: vote.complaint, round: vote.round, status: 'open' });
+  if (!currentOpenCycle && currentComplaint?.status === 'citizen_verified') {
+    throw new ApiError(
+      409,
+      'This complaint has already been citizen-verified and its round is closed. A closed verification cannot be invalidated from this screen.',
+      'CYCLE_CLOSED'
+    );
+  }
   vote.invalidated = true;
   vote.invalidatedBy = new Types.ObjectId(admin.id);
   vote.invalidatedAt = new Date();
