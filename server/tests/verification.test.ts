@@ -69,15 +69,16 @@ describe('Citizen verification and negative feedback (P1 fair rules)', () => {
     expect(first.body.complaint.rejectionCount).toBe(1);
     expect(first.body.complaint.verificationRound).toBe(2);
 
-    // A neighbour cannot add a second negative vote or influence the outcome.
+    // A same-locality neighbour is rejected before the complainant votes.
     const second = await neighbour.agent
       .post(`/api/complaints/${id}/verify`)
       .send({ decision: 'not_fixed', comment: 'I checked the road this morning. The pothole is still open.' });
     expect(second.status).toBe(403);
     expect(second.body.error?.code).toBe('NOT_COMPLAINANT');
-    expect(second.body.complaint.status).toBe('awaiting_verification');
-    expect(second.body.complaint.rejectionCount).toBe(1);
-    expect(second.body.complaint.verificationRound).toBe(2);
+
+    expect(first.body.complaint.status).toBe('reopened');
+    expect(first.body.complaint.rejectionCount).toBe(1);
+    expect(first.body.complaint.verificationRound).toBe(2);
 
     // Counters reset for the next cycle; earlier votes stay in the record.
     const votesRound1 = await owner.agent.get(`/api/complaints/${id}`);
