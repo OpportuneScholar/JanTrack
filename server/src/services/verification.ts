@@ -50,14 +50,14 @@ export function sameLocality(user: any, complaint: any): boolean {
 
 export interface EligibilityResult {
   eligible: boolean;
-  reason: 'OK' | 'NOT_CITIZEN' | 'NOT_IN_LOCALITY' | 'INACTIVE_CITIZEN' | 'NOT_VERIFIED_RESIDENT';
+  reason: 'OK' | 'NOT_CITIZEN' | 'NOT_COMPLAINANT' | 'NOT_IN_LOCALITY' | 'INACTIVE_CITIZEN' | 'NOT_VERIFIED_RESIDENT';
   message: string;
 }
 
 /**
- * Server-side voter eligibility. The caller must be an active citizen whose
- * registered locality matches the complaint locality. GPS coordinates and
- * device location are never used here.
+ * Server-side verification eligibility. Only the active citizen who created
+ * the complaint may verify its repair. GPS coordinates and device location
+ * are never used to establish ownership or eligibility.
  */
 export function checkEligibility(
   user: any,
@@ -71,6 +71,13 @@ export function checkEligibility(
     return { eligible: false, reason: 'INACTIVE_CITIZEN', message: 'Inactive accounts cannot verify repairs.' };
   }
   const owner = idOf(complaint.citizen) === idOf(user.id || user._id);
+  if (!owner) {
+    return {
+      eligible: false,
+      reason: 'NOT_COMPLAINANT',
+      message: 'Only the citizen who submitted this complaint can verify its repair.',
+    };
+  }
   if (!sameLocality(user, complaint)) {
     return {
       eligible: false,
@@ -78,7 +85,7 @@ export function checkEligibility(
       message: 'Only citizens registered in the complaint locality can verify this repair.',
     };
   }
-  if (settings.verificationEligibility === 'verified' && !owner && user.residenceStatus !== 'verified') {
+  if (settings.verificationEligibility === 'verified' && user.residenceStatus !== 'verified') {
     return {
       eligible: false,
       reason: 'NOT_VERIFIED_RESIDENT',
@@ -639,7 +646,7 @@ export async function castVote(complaintId: any, voter: any, input: CastVoteInpu
   return { message, pendingReview, outcome, voteId: String(vote._id) };
 }
 
-/** Notifies only eligible verifiers. Quorum 1 notifies the complainant only. */
+/** Notifies only the complainant; no other citizen can verify this complaint. */
 export async function notifyEligibleVerifiers(complaint: any, round: number, settings?: PlatformSettings) {
   const s = settings || (await getSettings());
   const ownerId = idOf(complaint.citizen);
