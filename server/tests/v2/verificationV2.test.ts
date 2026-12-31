@@ -195,7 +195,8 @@ describe('P1-T1/T3 three feedback options, negative dispute threshold and cycles
     expect(first.body.complaint.status).toBe('awaiting_verification');
     expect(first.body.complaint.verificationUnderReview).toBe(true);
     const second = await n1.agent.post(`/api/complaints/${id}/verify`).send({ decision: 'not_fixed', comment: 'Confirmed still broken today.' });
-    expect(second.status).toBe(409);
+    expect(second.status).toBe(403);
+    expect(second.body.error?.code).toBe('NOT_COMPLAINANT');
 
     const reviews = await admin.get('/api/admin/feedback-reviews?status=pending');
     expect(reviews.status).toBe(200);
