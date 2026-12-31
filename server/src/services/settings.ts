@@ -31,6 +31,8 @@ function clamp(key: keyof PlatformSettings, value: number): number {
   switch (key) {
     case 'verificationQuorum':
     case 'negativeDisputeThreshold':
+      // Only the complainant can vote, so both thresholds must be one.
+      return 1;
     case 'maxVerificationCycles':
       return Math.min(10, Math.max(1, Math.round(value)));
     case 'verificationWindowHours':
