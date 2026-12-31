@@ -81,16 +81,12 @@ export default function AdminSettings() {
     setFormError('');
     setFieldErrors({});
     const payload = {
-      verificationQuorum: Number(form.verificationQuorum),
+      verificationQuorum: 1,
       suspiciousFastResolveHours: Number(form.suspiciousFastResolveHours),
       suspiciousRepeatThreshold: Number(form.suspiciousRepeatThreshold),
       suspiciousReopenThreshold: Number(form.suspiciousReopenThreshold),
       publicExplorerEnabled: form.publicExplorerEnabled,
     };
-    if (!Number.isInteger(payload.verificationQuorum) || payload.verificationQuorum < 1 || payload.verificationQuorum > 10) {
-      setFormError('Citizen verification quorum must be a whole number between 1 and 10.');
-      return;
-    }
     if (!Number.isFinite(payload.suspiciousFastResolveHours) || payload.suspiciousFastResolveHours < 0.25 || payload.suspiciousFastResolveHours > 720) {
       setFormError('Fast-resolution threshold must be between 0.25 and 720 hours.');
       return;
@@ -133,9 +129,9 @@ export default function AdminSettings() {
                 label="Citizen verification quorum"
                 htmlFor="set-quorum"
                 error={fieldErrors.verificationQuorum}
-                hint="Number of verifications needed before a complaint becomes Citizen Verified. Only the complainant from the same area can verify. Default: 1."
+                hint="Fixed at 1: only the citizen who submitted the complaint can verify the repair. Other citizens cannot vote."
               >
-                <Input id="set-quorum" type="number" min={1} max={10} value={form.verificationQuorum} onChange={(e) => setForm({ ...form, verificationQuorum: e.target.value })} className="!w-32" />
+                <Input id="set-quorum" type="number" min={1} max={1} value="1" disabled className="!w-32" />
               </Field>
               <Field
                 label="Fast-resolution review threshold (hours)"
