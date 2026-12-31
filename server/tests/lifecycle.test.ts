@@ -92,9 +92,7 @@ describe('Complaint lifecycle with complainant verification', () => {
     );
   });
 
-  // P1-T1 deliberately changes the queue: eligible citizens in the same locality
-  // can now see awaiting repairs and vote toward the quorum.
-  it('shows awaiting repairs to eligible citizens in the same locality', async () => {
+  it('shows awaiting repairs only to the original complainant', async () => {
     const owner = await freshCitizen('Queue Owner', 'q-owner');
     const officer = await loginAs(OFFICER.email, OFFICER.password);
     const complaint = await createComplaint(owner.agent, { title: 'Third pothole on the service road' });
@@ -109,10 +107,10 @@ describe('Complaint lifecycle with complainant verification', () => {
     expect(ownerQueue.body.verificationRequired).toBe(1);
     expect(ownerQueue.body.items.some((c: any) => c.id === complaint.id)).toBe(true);
 
-    // An eligible neighbour in the same locality sees the repair in their queue.
+    // A neighbour in the same locality must not see another citizen's verification task.
     const neighbour = await freshCitizen('Queue Neighbour', 'q-neighbour', 'Indiranagar');
     const neighbourQueue = await neighbour.agent.get('/api/complaints/verification-queue');
-    expect(neighbourQueue.body.items.some((c: any) => c.id === complaint.id)).toBe(true);
+    expect(neighbourQueue.body.items.some((c: any) => c.id === complaint.id)).toBe(false);
 
     // A citizen from another locality does not see it.
     const outsider = await freshCitizen('Queue Outsider', 'q-outsider', 'Koramangala');
