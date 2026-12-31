@@ -193,7 +193,7 @@ describe('P1-T2 localities, registration and profile validation', () => {
 });
 
 describe('P1-T2 residence verification flow', () => {
-  it('supports request, admin approve, verified-only eligibility and revoke', async () => {
+  it('keeps residence records separate while enforcing complainant-only repair verification', async () => {
     const admin = await loginAs(ADMIN.email, ADMIN.password);
     await patchSettings(admin, { verificationEligibility: 'verified' });
 
